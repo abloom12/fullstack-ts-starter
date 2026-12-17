@@ -26,6 +26,6 @@ yarn-error.log*
 *.pem
 .pnpm-store/
 .turbo
-.claude
+.claude/settings.local.json
 
 _archive
