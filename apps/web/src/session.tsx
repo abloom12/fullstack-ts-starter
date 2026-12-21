@@ -89,21 +89,20 @@ const SignOut = createContext<(() => void) | undefined>(undefined);
 export function Authenticated() {
   const session = auth.useSession();
   const queryClient = useQueryClient();
+  const sessionId = session.data?.session.id;
   // Keep the action alive even if a session refresh removes the current user.
-  const [signOutState, setSignOutState] = useState<
-    'idle' | 'pending' | 'failed'
-  >('idle');
+  const [signOutState, setSignOutState] = useState<{
+    sessionId: string;
+    status: 'pending' | 'failed';
+  }>();
   async function signOut() {
-    setSignOutState('pending');
-    try {
-      const { data, error } = await auth.signOut();
-      if (!error && data?.success) return endSession(queryClient, 'signed-out');
-    } catch {
-      // A network failure also leaves the user free to retry.
-    }
-    setSignOutState('failed');
+    if (!sessionId) return;
+    setSignOutState({ sessionId, status: 'pending' });
+    const result = await auth.signOut().catch(() => null);
+    if (result?.data?.success) endSession(queryClient, 'signed-out');
+    else setSignOutState({ sessionId, status: 'failed' });
   }
-  const signingOut = signOutState === 'pending';
+  const signingOut = signOutState?.status === 'pending';
   const ended =
     !signingOut &&
     !session.isPending &&
@@ -124,6 +123,18 @@ export function Authenticated() {
   }, [expiresAt, refetch]);
 
   if (signingOut) return <p role="status">Signing out…</p>;
+  if (signOutState?.status === 'failed' && signOutState.sessionId === sessionId)
+    return (
+      <>
+        <p role="alert">Could not sign out. Please try again.</p>
+        <button type="button" onClick={() => void signOut()}>
+          Sign out
+        </button>
+        <a href="/home" className="mt-5 block w-fit">
+          Back to home
+        </a>
+      </>
+    );
   if (session.error && !ended)
     return (
       <>
@@ -133,15 +144,9 @@ export function Authenticated() {
         </button>
       </>
     );
-  if (!session.data) return <p role="status">Checking session…</p>;
+  if (!sessionId) return <p role="status">Checking session…</p>;
   return (
-    <DataProvider
-      key={session.data.session.id}
-      sessionId={session.data.session.id}
-    >
-      {signOutState === 'failed' && (
-        <p role="alert">Could not sign out. Please try again.</p>
-      )}
+    <DataProvider key={sessionId} sessionId={sessionId}>
       <SignOut value={() => void signOut()}>
         <Outlet />
       </SignOut>
