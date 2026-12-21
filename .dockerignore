@@ -9,8 +9,11 @@ packages/*/node_modules
 tooling/*/node_modules
 
 apps/web/dist
-apps/api/dist
+apps/server/dist
+packages/*/dist
 
-.env
-apps/*/.env
+.env*
+**/.env*
+.cache
+**/.turbo
 _archive

@@ -32,6 +32,7 @@
     "jsdom": "31.3.0",
     "typescript": "catalog:",
     "vite": "8.4.4",
-    "vitest": "catalog:"
+    "vitest": "catalog:",
+    "zod": "catalog:"
   }
 }

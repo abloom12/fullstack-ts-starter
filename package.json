@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "scripts": {
-    "dev": "turbo run dev --filter=@acme/web... --filter=@acme/server...",
+    "dev": "pnpm infra:up && turbo run dev --filter=@acme/web... --filter=@acme/server...",
     "build": "turbo run build",
     "check": "pnpm format:check && pnpm lint && turbo run typecheck test build",
     "test": "turbo run test",
@@ -12,14 +12,24 @@
     "format:check": "oxfmt --check",
     "lint": "turbo run lint",
     "lint:fix": "turbo run lint:fix",
-    "clean": "turbo run clean"
+    "clean": "turbo run clean",
+    "setup": "node scripts/setup.mjs",
+    "test:setup": "sh scripts/test-setup.sh",
+    "infra:up": "node scripts/infra.mjs",
+    "infra:down": "docker compose down",
+    "infra:logs": "docker compose logs --follow",
+    "db:migrate": "pnpm --filter @acme/db migrate",
+    "db:studio": "pnpm --filter @acme/db studio",
+    "db:generate": "pnpm --filter @acme/db generate",
+    "db:reset": "node scripts/reset.mjs"
   },
   "devDependencies": {
     "oxfmt": "0.83.0",
     "oxlint": "1.98.0",
     "oxlint-tsgolint": "7.1.2000",
     "turbo": "2.11.17",
-    "typescript": "catalog:"
+    "typescript": "catalog:",
+    "zod": "catalog:"
   },
   "packageManager": "pnpm@10.34.5"
 }

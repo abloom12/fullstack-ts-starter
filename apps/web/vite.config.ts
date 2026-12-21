@@ -1,10 +1,18 @@
 import react from '@vitejs/plugin-react';
-import { defineConfig } from 'vite';
+import { defineConfig, loadEnv } from 'vite';
+import { z } from 'zod';
 
-export default defineConfig({
-  plugins: [react()],
-  server: {
-    host: '127.0.0.1',
-    proxy: { '/api': 'http://127.0.0.1:3000' },
-  },
+export default defineConfig(({ command, mode }) => {
+  const plugins = [react()];
+  if (command !== 'serve' || mode === 'test') return { plugins };
+  const env = loadEnv(mode, process.cwd(), 'API_PROXY_TARGET');
+  const target = z.httpUrl().safeParse(env.API_PROXY_TARGET);
+  if (!target.success) throw new Error('Invalid API_PROXY_TARGET');
+  return {
+    plugins,
+    server: {
+      host: '127.0.0.1',
+      proxy: { '/api': target.data },
+    },
+  };
 });
