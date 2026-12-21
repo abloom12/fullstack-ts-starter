@@ -3,6 +3,8 @@
   "version": "1.0.0",
   "private": true,
   "scripts": {
+    "dev:mobile": "pnpm --filter @acme/mobile dev",
+    "dev:all": "pnpm dev --filter=@acme/mobile...",
     "dev": "turbo run dev --filter=@acme/web... --filter=@acme/server...",
     "build": "turbo run build",
     "check": "pnpm format:check && pnpm lint && turbo run typecheck test build",

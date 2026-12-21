@@ -29,3 +29,6 @@ yarn-error.log*
 .claude/settings.local.json
 
 _archive
+
+# Expo
+.expo/
