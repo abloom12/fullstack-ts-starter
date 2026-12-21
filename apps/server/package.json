@@ -16,6 +16,7 @@
   "dependencies": {
     "@acme/api": "workspace:*",
     "@acme/auth": "workspace:*",
+    "@acme/core": "workspace:*",
     "@acme/db": "workspace:*",
     "@trpc/server": "catalog:",
     "better-auth": "catalog:",

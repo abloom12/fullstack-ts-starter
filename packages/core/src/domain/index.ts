@@ -1,5 +1,9 @@
 import { z } from 'zod';
 
+import { profileUpdateSchema } from './profile.ts';
+
+export * from './profile.ts';
+
 export const minPasswordLength = 8;
 export const maxPasswordLength = 128;
 export const emailSchema = z
@@ -7,11 +11,7 @@ export const emailSchema = z
   .trim()
   .pipe(z.email('Enter a valid email address.'));
 export const registrationSchema = z.object({
-  name: z
-    .string()
-    .trim()
-    .min(1, 'Enter your name.')
-    .max(100, 'Use at most 100 characters.'),
+  name: profileUpdateSchema.shape.name,
   email: emailSchema,
   password: z
     .string()
