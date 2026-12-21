@@ -16,9 +16,11 @@ runs the same checks on pull requests and pushes to the default branch.
 
 `pnpm check` checks formatting, removes old build outputs and asks Turbo to
 lint, type-check, test and build the workspace. Playwright starts the compiled
-server on port 4174 and the Vite preview on 4173. Stop other processes on those
-ports first. The browser test verifies the status response through the same
-origin as the page. Turbo never reuses browser or integration test results.
+server on port 4174 and the Vite preview on 4173. Override these ports with
+`E2E_SERVER_PORT` and `E2E_WEB_PORT` respectively. Export `MAILPIT_UI_PORT`
+if your Mailpit web port differs from 8025. Browser tests create local
+accounts and follow verification links from Mailpit through the web proxy.
+Turbo never reuses browser or integration test results.
 Use `TURBO_FORCE=true pnpm check` to bypass cache reads for all tasks.
 
 See the [root commands](../README.md#workspace-commands) to run one check or
@@ -27,8 +29,8 @@ apply formatting and lint fixes. No hooks or hosted accounts are required.
 CI uses `pnpm test:setup` in place of `pnpm run setup`. This needs a fresh
 checkout with no local env files, the default ports and port 4317 free, a
 POSIX shell and curl. It checks a repeat run with edited configuration and
-saved data, invalid settings and a database outage. It leaves the services
-running for Playwright.
+a registered account, invalid settings and a database outage. It leaves the
+services running for Playwright.
 
 ## Local services and recovery
 
@@ -52,9 +54,21 @@ Check `pnpm infra:logs` if services fail to start. A running server returns
 and run `pnpm infra:up` to restore local services. The server reconnects
 without restarting. `pnpm infra:down` keeps the PostgreSQL volume.
 
+## Email verification
+
+Existing checkouts should copy missing settings from `apps/server/.env.example`
+into `apps/server/.env`. Keep the existing secret. Set `BETTER_AUTH_URL` to
+the exact public web origin without a trailing slash. Open the web client at
+that origin. Match `SMTP_PORT` to the Compose SMTP port locally.
+
+For deployment, set the public HTTPS origin and configure `SMTP_HOST`,
+`SMTP_PORT`, `SMTP_FROM` (an email address), `SMTP_USER` and `SMTP_PASSWORD`
+on the server. Use `SMTP_SECURE=true` for implicit TLS or `false` for STARTTLS.
+Authenticated SMTP requires encryption. Verification links expire in one hour.
+
 ## Migrations
 
-Export tables from `packages/db/src/index.ts`. Run `pnpm db:generate`, review
+Define tables in `packages/db/src/schemas/*.ts`. Run `pnpm db:generate`, review
 the SQL and commit it with the generated metadata in `packages/db/drizzle`.
 Apply changes with `pnpm db:migrate`. Drizzle Kit reads `DATABASE_URL` from
 the environment or `apps/server/.env`. Check the target before migrating.

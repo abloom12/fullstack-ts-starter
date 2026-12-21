@@ -6,7 +6,7 @@ import {
 } from '@tanstack/react-query';
 import { createTRPCClient, httpLink } from '@trpc/client';
 import { createTRPCContext } from '@trpc/tanstack-react-query';
-import { useState } from 'react';
+import { type ReactNode, useState } from 'react';
 
 const { TRPCProvider, useTRPC } = createTRPCContext<AppRouter>();
 
@@ -30,7 +30,7 @@ function Status() {
   );
 }
 
-export function App() {
+export function App({ children }: { children?: ReactNode }) {
   const [queryClient] = useState(() => new QueryClient());
   const [trpcClient] = useState(() =>
     createTRPCClient<AppRouter>({
@@ -40,9 +40,32 @@ export function App() {
   return (
     <QueryClientProvider client={queryClient}>
       <TRPCProvider trpcClient={trpcClient} queryClient={queryClient}>
-        <main>
-          <h1>Fullstack Starter</h1>
-          <Status />
+        <main className="mx-auto flex min-h-dvh w-full max-w-[30rem] flex-col justify-center px-4 py-10">
+          <header className="mb-7 flex items-center justify-center gap-2.5 text-lg font-semibold tracking-tight">
+            <svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true">
+              <path fill="var(--accent)" d="m16 1 15 8-15 8L1 9z" />
+              <path
+                fill="var(--accent)"
+                opacity=".72"
+                d="m1 16 5-2.7 10 5.4 10-5.4 5 2.7-15 8z"
+              />
+              <path
+                fill="var(--accent)"
+                opacity=".45"
+                d="m1 23 5-2.7 10 5.4 10-5.4 5 2.7-15 8z"
+              />
+            </svg>
+            Fullstack Starter
+          </header>
+          <section
+            aria-live="polite"
+            className="rounded-2xl border bg-[var(--surface)] p-6 shadow-sm sm:p-9"
+          >
+            {children}
+          </section>
+          <footer className="mt-6 flex items-center justify-center gap-2 text-sm">
+            <Status />
+          </footer>
         </main>
       </TRPCProvider>
     </QueryClientProvider>

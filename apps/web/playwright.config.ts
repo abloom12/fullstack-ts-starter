@@ -1,6 +1,9 @@
 import { defineConfig } from '@playwright/test';
 
-const baseURL = 'http://127.0.0.1:4173';
+const webPort = Number(process.env.E2E_WEB_PORT ?? 4173);
+const serverPort = Number(process.env.E2E_SERVER_PORT ?? 4174);
+const baseURL = 'http://127.0.0.1:' + webPort;
+const apiURL = 'http://127.0.0.1:' + serverPort;
 
 export default defineConfig({
   testDir: './e2e',
@@ -9,13 +12,12 @@ export default defineConfig({
   webServer: [
     {
       command: 'pnpm --filter @acme/server start',
-      env: { PORT: '4174' },
-      url: 'http://127.0.0.1:4174/health/ready',
+      env: { PORT: String(serverPort), BETTER_AUTH_URL: baseURL },
+      url: apiURL + '/health/ready',
     },
     {
-      command:
-        'pnpm exec vite preview --host 127.0.0.1 --port 4173 --strictPort',
-      env: { API_PROXY_TARGET: 'http://127.0.0.1:4174' },
+      command: `pnpm exec vite preview --host 127.0.0.1 --port ${webPort} --strictPort`,
+      env: { API_PROXY_TARGET: apiURL },
       url: baseURL,
     },
   ],

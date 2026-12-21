@@ -11,7 +11,7 @@ const url = z
 if (!url.success) throw new Error('Invalid DATABASE_URL');
 export default defineConfig({
   dialect: 'postgresql',
-  schema: './src/index.ts',
+  schema: './src/schemas/*.ts',
   out: './drizzle',
   dbCredentials: { url: url.data },
 });

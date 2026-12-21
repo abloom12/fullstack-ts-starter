@@ -22,6 +22,7 @@
       "env": ["EXPO_PUBLIC_API_URL"]
     },
     "test:e2e": {
+      "passThroughEnv": ["E2E_SERVER_PORT", "E2E_WEB_PORT", "MAILPIT_UI_PORT"],
       "dependsOn": ["build", "@acme/server#build"],
       "cache": false
     },

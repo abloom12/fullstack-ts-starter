@@ -9,8 +9,9 @@ pnpm dev
 ```
 
 Open [the web client](http://127.0.0.1:5173). Vite forwards `/api` to
-[Fastify](http://127.0.0.1:3000/api/trpc/status). The page shows the response
-from the public `status` procedure. No accounts or native tooling are required.
+[Fastify](http://127.0.0.1:3000/api/trpc/status). Create an account with a test
+email address, open [Mailpit](http://127.0.0.1:8025), and follow the
+verification link. No hosted email account or native tooling is required.
 
 Setup generates local configuration and a server secret, starts PostgreSQL
 and [Mailpit](http://127.0.0.1:8025), builds shared packages and migrates the

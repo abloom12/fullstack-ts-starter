@@ -17,4 +17,6 @@ reject() {
 reject POSTGRES_PORT pnpm infra:up
 reject DATABASE_URL pnpm --filter @acme/server exec node --env-file=.env src/index.ts
 reject BETTER_AUTH_SECRET pnpm --filter @acme/server exec node --env-file=.env src/index.ts
+reject BETTER_AUTH_URL pnpm --filter @acme/server exec node --env-file=.env src/index.ts
+reject SMTP_PASSWORD pnpm --filter @acme/server exec node --env-file=.env src/index.ts
 reject API_PROXY_TARGET pnpm --filter @acme/web dev
