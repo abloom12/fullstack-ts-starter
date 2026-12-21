@@ -6,22 +6,22 @@ These decisions describe the planned private starter kit. Both clients use
 the same API. A downstream project can remove either client independently.
 Retain the repository's [proprietary license](../LICENSE.md).
 
-| Area | Choice |
-| --- | --- |
-| [Workspace](./adr/0001-use-a-single-workspace.md) | pnpm workspaces, Turborepo, TypeScript 7 |
-| Web | React, Vite, TanStack Router, client-side rendering |
-| Mobile | React Native with Expo for iOS and Android, Expo Router and React Native StyleSheet |
-| [UI](./adr/0003-keep-ui-platform-specific.md) | Custom web components using Radix Primitives, Tailwind CSS and CSS custom properties. Separate native components. |
-| [Server](./adr/0002-deploy-the-api-independently.md) (`apps/server`) | Node.js 26 LTS and Fastify serving the tRPC API |
-| [Business logic](./adr/0004-keep-business-rules-in-core.md) | Core services and ports, Drizzle adapters and a client-safe `/domain` entry point |
-| Client data | tRPC's TanStack Query integration on both clients |
-| Client state | React state and context, plus URL state on the web |
-| Validation | Zod for environment variables, procedure inputs and shared validation |
-| Forms | TanStack Form with shared Zod schemas on web and mobile |
-| Authentication | Better Auth hosted in the API with its Drizzle adapter |
-| Email | React Email templates, Nodemailer over SMTP and Mailpit for local delivery |
-| Database | PostgreSQL, node-postgres (`pg`), Drizzle ORM and Drizzle Kit migrations |
-| Infrastructure | Docker Compose for local services, portable server and web images, Caddy for static assets |
+| Area                                                                 | Choice                                                                                                            |
+| -------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| [Workspace](./adr/0001-use-a-single-workspace.md)                    | pnpm workspaces, Turborepo, TypeScript 7                                                                          |
+| Web                                                                  | React, Vite, TanStack Router, client-side rendering                                                               |
+| Mobile                                                               | React Native with Expo for iOS and Android, Expo Router and React Native StyleSheet                               |
+| [UI](./adr/0003-keep-ui-platform-specific.md)                        | Custom web components using Radix Primitives, Tailwind CSS and CSS custom properties. Separate native components. |
+| [Server](./adr/0002-deploy-the-api-independently.md) (`apps/server`) | Node.js 26 LTS and Fastify serving the tRPC API                                                                   |
+| [Business logic](./adr/0004-keep-business-rules-in-core.md)          | Core services and ports, Drizzle adapters and a client-safe `/domain` entry point                                 |
+| Client data                                                          | tRPC's TanStack Query integration on both clients                                                                 |
+| Client state                                                         | React state and context, plus URL state on the web                                                                |
+| Validation                                                           | Zod for environment variables, procedure inputs and shared validation                                             |
+| Forms                                                                | TanStack Form with shared Zod schemas on web and mobile                                                           |
+| Authentication                                                       | Better Auth hosted in the API with its Drizzle adapter                                                            |
+| Email                                                                | React Email templates, Nodemailer over SMTP and Mailpit for local delivery                                        |
+| Database                                                             | PostgreSQL, node-postgres (`pg`), Drizzle ORM and Drizzle Kit migrations                                          |
+| Infrastructure                                                       | Docker Compose for local services, portable server and web images, Caddy for static assets                        |
 
 ## Scope
 
@@ -112,13 +112,13 @@ Turborepo coordinates workspace tasks and caches reproducible outputs.
 
 ### Tests and CI
 
-| Scope | Tools |
-| --- | --- |
-| Core unit tests and API integration tests | Vitest |
-| Database integration tests | Vitest with PostgreSQL |
-| Web component tests | Vitest and React Testing Library |
-| Mobile component tests | Jest, jest-expo and React Native Testing Library |
-| Web end-to-end tests | Playwright |
+| Scope                                     | Tools                                            |
+| ----------------------------------------- | ------------------------------------------------ |
+| Core unit tests and API integration tests | Vitest                                           |
+| Database integration tests                | Vitest with PostgreSQL                           |
+| Web component tests                       | Vitest and React Testing Library                 |
+| Mobile component tests                    | Jest, jest-expo and React Native Testing Library |
+| Web end-to-end tests                      | Playwright                                       |
 
 Colocate `*.test.ts` and `*.integration.test.ts` files with source, using
 `.tsx` for JSX. Keep Playwright specs in `apps/web/e2e/`. Defer native
@@ -135,14 +135,14 @@ hooks optional and deployment workflows provider-neutral.
 
 Run these scripts with `pnpm` from the workspace root.
 
-| Task | Scripts |
-| --- | --- |
-| Prepare the workspace | `run setup` |
-| Manage local infrastructure | `infra:up`, `infra:down`, `infra:logs` |
-| Develop and build | `dev`, `dev:mobile`, `dev:all`, `build`, `run clean` |
-| Check quality | `check`, `lint`, `lint:fix`, `format`, `format:check`, `typecheck` |
-| Run tests | `test`, `test:watch`, `test:integration`, `test:e2e` |
-| Manage local data and migrations | `db:generate`, `db:migrate`, `db:studio`, `db:reset` |
+| Task                             | Scripts                                                            |
+| -------------------------------- | ------------------------------------------------------------------ |
+| Prepare the workspace            | `run setup`                                                        |
+| Manage local infrastructure      | `infra:up`, `infra:down`, `infra:logs`                             |
+| Develop and build                | `dev`, `dev:mobile`, `dev:all`, `build`, `run clean`               |
+| Check quality                    | `check`, `lint`, `lint:fix`, `format`, `format:check`, `typecheck` |
+| Run tests                        | `test`, `test:watch`, `test:integration`, `test:e2e`               |
+| Manage local data and migrations | `db:generate`, `db:migrate`, `db:studio`, `db:reset`               |
 
 ## Development and delivery
 
@@ -188,11 +188,11 @@ Keep the API compatible with [older mobile clients](./adr/0005-support-older-mob
 Use a same-origin reverse proxy for browser traffic in production and the
 Vite proxy during development. Mobile clients use the server URL directly.
 
-| Route | Purpose |
-| --- | --- |
-| `/api/trpc/*` | Application procedures |
-| `/api/auth/*` | Better Auth |
-| `/health/live` | Process liveness, independent of the database |
+| Route           | Purpose                                                      |
+| --------------- | ------------------------------------------------------------ |
+| `/api/trpc/*`   | Application procedures                                       |
+| `/api/auth/*`   | Better Auth                                                  |
+| `/health/live`  | Process liveness, independent of the database                |
 | `/health/ready` | Readiness to serve requests, including database connectivity |
 
 Use `@fastify/helmet`, request body limits and an explicit origin allowlist
