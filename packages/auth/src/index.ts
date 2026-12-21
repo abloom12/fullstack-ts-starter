@@ -99,6 +99,8 @@ export function createAuth({
         query: { disableRefresh: true, disableCookieCache: true },
       });
       if (!session) return null;
+      const expected = headers.get('x-expected-session');
+      if (expected !== null && expected !== session.session.id) return null;
       const { id, email, name } = session.user;
       return { id, email, name };
     },

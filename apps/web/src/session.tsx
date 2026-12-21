@@ -3,7 +3,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Outlet } from '@tanstack/react-router';
 import { useState, useEffect } from 'react';
 
-import { useTRPC, endSession } from './app';
+import { DataProvider, useTRPC, endSession } from './app';
 import { auth } from './auth';
 import { useAppForm } from './form';
 import { SocialSignIn } from './social';
@@ -119,7 +119,14 @@ export function Authenticated() {
       </>
     );
   if (!session.data) return <p role="status">Checking session…</p>;
-  return <Outlet />;
+  return (
+    <DataProvider
+      key={session.data.session.id}
+      sessionId={session.data.session.id}
+    >
+      <Outlet />
+    </DataProvider>
+  );
 }
 
 export function Home() {

@@ -13,7 +13,10 @@ its own origin. Vite forwards `/api` in development and Caddy handles it in
    client-safe schemas from `@acme/core/domain` and the `AppRouter` type
    from `@acme/api`.
 2. The client sends a name to `/api/trpc/profile.update`. The browser
-   sends an HTTP-only session cookie. On mobile the Better Auth Expo
+   sends an HTTP-only session cookie. Each session has its own query cache.
+   Protected web requests include the expected session ID so the server
+   rejects stale edits if another tab changes the cookie. The cookie alone
+   authenticates the request. On mobile the Better Auth Expo
    client uses SecureStore and supplies the session to the tRPC client.
 3. [Fastify](../apps/server/src/server.ts) checks the request origin and
    builds the request context. `@acme/auth` hosts Better Auth under
