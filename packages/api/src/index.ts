@@ -5,7 +5,10 @@ export type { Viewer, Services } from './trpc.ts';
 
 export const appRouter = router({
   profile: profileRouter,
-  status: publicProcedure.query(() => ({ message: 'Connected to the API' })),
+  status: publicProcedure.query(({ ctx }) => ({
+    message: 'Connected to the API',
+    providers: ctx.providers,
+  })),
   viewer: protectedProcedure.query(({ ctx }) => ctx.viewer),
 });
 

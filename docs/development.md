@@ -78,6 +78,40 @@ For deployment, set the public HTTPS origin and configure `SMTP_HOST`,
 on the server. Use `SMTP_SECURE=true` for implicit TLS or `false` for STARTTLS.
 Authenticated SMTP requires encryption. Verification links expire in one hour.
 
+## Optional Google and GitHub sign-in
+
+Email and password work with no provider settings. For each provider you want,
+create a client for the environment and add both settings in `apps/server/.env`.
+Omit both to disable it. Restart the server and reload the sign-in screen.
+Both clients read enabled provider names from the public API status response.
+Keep the credentials on the server.
+
+Use the exact `BETTER_AUTH_URL` origin followed by the callback path below.
+For example, with the local Vite proxy the GitHub callback is
+`http://127.0.0.1:5173/api/auth/callback/github`.
+
+- [Google](https://developers.google.com/identity/protocols/oauth2/web-server)
+  needs a Web application OAuth client. Configure the consent screen and add
+  `/api/auth/callback/google` to the origin for the authorized redirect URI.
+  Set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`.
+- Create a [GitHub OAuth app](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/creating-an-oauth-app)
+  with the origin as its homepage and `/api/auth/callback/github` appended
+  to the origin for its authorization callback. Set `GITHUB_CLIENT_ID` and
+  `GITHUB_CLIENT_SECRET`. Better Auth requests access to the email address.
+
+For mobile, both the Expo authorization proxy and provider callback must
+reach the same server and share a cookie host. For live checks, point
+`EXPO_PUBLIC_API_URL`, `MOBILE_API_URL` and `BETTER_AUTH_URL` at one
+device-reachable HTTPS origin that routes `/api` to Fastify. Register the
+HTTPS callback URLs with the providers. Better Auth handles the final
+`acme://` link to the installed development build.
+
+Automated tests simulate the providers. For an optional live check, choose
+each enabled provider in a browser and the installed app. Cancel consent,
+confirm the password form is still available, then retry and approve.
+Check that home shows the expected email and stays signed in on reload or
+restart. Sign out between providers.
+
 ## Password recovery
 
 Choose **Forgot password?** on the sign-in screen and open the reset link
