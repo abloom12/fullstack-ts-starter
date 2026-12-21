@@ -29,6 +29,8 @@ export function createAuth({
   const auth = betterAuth({
     secret,
     baseURL,
+    // Keep profile edits on the validated tRPC route.
+    disabledPaths: ['/update-user'],
     trustedOrigins: [mobileOrigin],
     plugins: [expo()],
     database: drizzleAdapter(database, {

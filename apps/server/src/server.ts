@@ -1,4 +1,4 @@
-import { appRouter, type Viewer } from '@acme/api';
+import { appRouter, type Viewer, type Services } from '@acme/api';
 import {
   fastifyTRPCPlugin,
   type CreateFastifyContextOptions,
@@ -10,6 +10,7 @@ export function createServer(
   checkDatabase: () => Promise<unknown>,
   auth?: {
     origin: string;
+    services: Services;
     readViewer: (headers: Headers) => Promise<Viewer | null>;
     handler: (request: Request) => Promise<Response>;
   },
@@ -51,6 +52,7 @@ export function createServer(
         res.header('Cache-Control', 'no-store');
         let viewer: Promise<Viewer | null> | undefined;
         return {
+          services: auth?.services,
           readViewer: () =>
             (viewer ??= auth
               ? auth.readViewer(fromNodeHeaders(req.headers))

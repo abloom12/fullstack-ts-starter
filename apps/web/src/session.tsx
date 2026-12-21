@@ -146,6 +146,9 @@ export function Home() {
     <>
       <h1>Welcome, {viewer.data.name}</h1>
       <p>{viewer.data.email}</p>
+      <a href="/profile" className="mt-5 block w-fit">
+        Edit profile
+      </a>
       {signOut.isError && (
         <p role="alert">Could not sign out. Please try again.</p>
       )}
