@@ -20,8 +20,10 @@ export function createApplication(
     baseURL: settings.BETTER_AUTH_URL,
     mobileAPI: settings.MOBILE_API_URL,
     testMode: settings.NODE_ENV === 'test',
-    onBackgroundError: () =>
-      server.log.error('Authentication background task failed'),
+    onBackgroundError: (reqId) => {
+      if (reqId) server.log.error({ reqId }, 'Account email delivery failed');
+      else server.log.error('Authentication background task failed');
+    },
     sendMail,
   });
   const server = createServer(

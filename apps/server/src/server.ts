@@ -106,6 +106,7 @@ export function createServer(
       async handler(request, reply) {
         const headers = fromNodeHeaders(request.headers);
         headers.set('x-forwarded-for', request.ip);
+        headers.set('x-request-id', request.id);
         headers.delete('content-length');
         const response = await auth.handler(
           new Request(auth.origin + request.url, {

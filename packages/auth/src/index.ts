@@ -17,7 +17,7 @@ interface AuthOptions {
     Record<'google' | 'github', { clientId: string; clientSecret: string }>
   >;
   testMode?: boolean;
-  onBackgroundError?: () => void;
+  onBackgroundError?: (requestId?: string | null) => void;
   sendMail: (
     message: Awaited<ReturnType<typeof accountMessage>>,
   ) => Promise<unknown>;
@@ -35,14 +35,22 @@ export function createAuth({
 }: AuthOptions) {
   const pending = new Set<Promise<unknown>>();
   function sendLink(kind: 'verify' | 'reset') {
-    return async ({ user, url }: { user: { email: string }; url: string }) => {
+    return async (
+      { user, url }: { user: { email: string }; url: string },
+      request?: Request,
+    ) => {
       const link = new URL(url);
       const callback = link.searchParams.get('callbackURL');
       const destination =
         mobileAPI && callback?.startsWith(mobileOrigin)
           ? mobileAPI + link.pathname + link.search
           : url;
-      await sendMail(await accountMessage(kind, user.email, destination));
+      try {
+        await sendMail(await accountMessage(kind, user.email, destination));
+      } catch {
+        // Better Auth consumes rejections before passing tasks to the handler.
+        onBackgroundError?.(request?.headers.get('x-request-id'));
+      }
     };
   }
   const auth = betterAuth({
