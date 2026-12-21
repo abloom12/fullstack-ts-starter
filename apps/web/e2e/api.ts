@@ -1,18 +1,11 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { parseEnv } from 'node:util';
 
-import { z } from 'zod';
+import { readPort } from '../port';
 
 const local = existsSync('.env') ? parseEnv(readFileSync('.env', 'utf8')) : {};
 function port(key: string, fallback: number) {
-  const result = z.coerce
-    .number()
-    .int()
-    .min(1)
-    .max(65535)
-    .safeParse(process.env[key] ?? local[key] ?? fallback);
-  if (!result.success) throw new Error('Invalid ' + key);
-  return result.data;
+  return readPort(key, process.env[key] ?? local[key] ?? fallback);
 }
 
 export const serverPort = port('E2E_SERVER_PORT', 4174);

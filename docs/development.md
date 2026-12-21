@@ -37,6 +37,14 @@ separate disposable database.
 
 ## Parallel Git worktrees
 
+Run preparation at the linked root with Git, the Node.js version in
+`.nvmrc`, the pnpm version in `package.json` and a running Docker Engine
+with Compose. If your shell defaults to another Node.js version, use
+`nvm install && nvm use` or put the pinned runtime first on `PATH`.
+Select it in each new terminal. Use a clean shell without exported
+Compose, database, mail, app or test settings. Never copy another
+checkout's env files.
+
 Create a linked worktree from the requested integration branch or commit.
 Use a path outside the primary checkout. For example, from the primary
 checkout with `main` as the integration branch, run
@@ -47,20 +55,14 @@ cd ../ticket-42
 node scripts/worktree.mjs prepare main
 ```
 
-Run preparation at the linked root with Git, the Node.js version in
-`.nvmrc`, the pnpm version in `package.json` and a running Docker Engine
-with Compose. If your shell defaults to another Node.js version, use
-`nvm install && nvm use` or put the pinned runtime first on `PATH`.
-Select it in each new terminal. Use a clean shell without exported
-Compose, database, mail, app or test settings. Never copy another
-checkout's env files.
-
 Preparation verifies that the requested commit is in the current history,
 installs from the frozen lockfile and runs `pnpm run setup`. It leaves
 your branch and local edits in place. Each worktree gets its own Compose
 project, PostgreSQL volume, Mailpit inbox and loopback ports. Use
 `pnpm dev` and open the printed web origin. Check `/health/ready` on
-the printed API origin and `/api/trpc/status` on the web origin. Run
+the printed API origin for HTTP 200 and `{"ready":true}`. Check
+`/api/trpc/status` on the web origin for HTTP 200 and
+`Connected to the API` in `result.data.message`. Run
 `pnpm test:integration` or install Chromium as above and run
 `pnpm test:e2e` in each worktree. Playwright uses the ports in
 `apps/web/.env`. The deployment smoke test reuses that worktree's test
@@ -73,7 +75,16 @@ that only its Mailpit inbox receives the email and verify the account.
 Sign-in with the same credentials should fail in the other worktree.
 Run the browser suites concurrently. After cleaning up the first worktree,
 check readiness and the web proxy in the second and any running primary
-checkout again.
+checkout again. Both requests should still return HTTP 200 with the
+same responses. The cleaned worktree's stopped servers should refuse
+connections.
+
+Preparation pins `COMPOSE_FILE=docker-compose.yml` so local override
+files cannot add services. Remove conflicting `DATABASE_URL` settings
+from `packages/db/.env` after backing them up. Local Mailpit requires
+`SMTP_SECURE=false` and no SMTP credentials. Run
+`sh scripts/test-worktree.sh` to exercise conflict handling and cleanup
+in a disposable linked checkout.
 
 Stop the worktree's app and test processes before preparing again. Leave
 Compose running. If preparation fails, fix the reported prerequisite or

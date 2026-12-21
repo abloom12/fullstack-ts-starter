@@ -67,6 +67,10 @@ function checkPrerequisites(base) {
   }
 }
 
+const blockSize = 10;
+const firstBlock = 1200;
+const endBlock = 3200;
+const composeFile = 'docker-compose.yml';
 const stateFile = 'starter-worktree.json';
 
 function readState(directory) {
@@ -84,8 +88,9 @@ function readState(directory) {
   if (
     !/^starter-[a-f0-9-]{36}$/.test(state?.project) ||
     !Number.isInteger(state.start) ||
-    state.start < 12000 ||
-    state.start >= 32000
+    state.start % blockSize !== 0 ||
+    state.start / blockSize < firstBlock ||
+    state.start / blockSize >= endBlock
   ) {
     throw invalid;
   }
@@ -116,30 +121,38 @@ function ports(start) {
   };
 }
 
-// Hold the sockets through publication. Also skip blocks reserved by siblings
-// whose dev servers or containers are currently stopped.
+async function withPorts(numbers, action) {
+  const sockets = [];
+  try {
+    for (const port of numbers) {
+      const socket = createServer();
+      sockets.push(socket);
+      await once(socket.listen(port, '127.0.0.1'), 'listening');
+    }
+    return action?.();
+  } finally {
+    for (const socket of sockets) socket.close();
+  }
+}
+
+// Hold the sockets until the reservation is visible to siblings.
 async function allocate(directory) {
   const siblings = dirname(directory);
   for (let attempt = 0; attempt < 50; attempt++) {
-    const start = randomInt(1200, 3200) * 10;
-    const sockets = [];
+    const start = randomInt(firstBlock, endBlock) * blockSize;
     try {
-      for (const port of Object.values(ports(start))) {
-        const socket = createServer();
-        sockets.push(socket);
-        await once(socket.listen(port, '127.0.0.1'), 'listening');
-      }
-      const reserved = readdirSync(siblings).some(
-        (name) => readState(join(siblings, name))?.start === start,
-      );
-      if (reserved) continue;
-      const state = { project: 'starter-' + randomUUID(), start };
-      saveState(directory, state);
-      return state;
+      const saved = await withPorts(Object.values(ports(start)), () => {
+        const reserved = readdirSync(siblings).some(
+          (name) => readState(join(siblings, name))?.start === start,
+        );
+        if (reserved) return;
+        const state = { project: 'starter-' + randomUUID(), start };
+        saveState(directory, state);
+        return state;
+      });
+      if (saved) return saved;
     } catch (error) {
       if (error.code !== 'EADDRINUSE') throw error;
-    } finally {
-      for (const socket of sockets) socket.close();
     }
   }
   throw new Error('Could not reserve available loopback ports.');
@@ -147,18 +160,13 @@ async function allocate(directory) {
 
 async function checkAppPorts(start) {
   const { api, web, testApi, testWeb, metro } = ports(start);
-  for (const port of [api, web, testApi, testWeb, metro]) {
-    const socket = createServer();
-    try {
-      await once(socket.listen(port, '127.0.0.1'), 'listening');
-    } catch (error) {
-      if (error.code !== 'EADDRINUSE') throw error;
-      throw new Error(
-        `Port ${port} is busy. Stop the app or test server using it before preparing again.`,
-      );
-    } finally {
-      socket.close();
-    }
+  try {
+    await withPorts([api, web, testApi, testWeb, metro]);
+  } catch (error) {
+    if (error.code !== 'EADDRINUSE') throw error;
+    throw new Error(
+      `Port ${error.port} is busy. Stop the app or test server using it before preparing again.`,
+    );
   }
 }
 
@@ -169,6 +177,7 @@ function settings({ project, start }) {
   return {
     '.env': {
       COMPOSE_PROJECT_NAME: project,
+      COMPOSE_FILE: composeFile,
       POSTGRES_PORT: port.database,
       MAILPIT_SMTP_PORT: port.smtp,
       MAILPIT_UI_PORT: port.mailpit,
@@ -200,10 +209,36 @@ function configure(files) {
   const root = existsSync('.env') ? parseEnv(read('.env')) : {};
   // Setup loads the root env before migrating. A database override there
   // would take precedence over the isolated server configuration.
-  for (const key of ['COMPOSE_FILE', 'COMPOSE_ENV_FILES', 'DATABASE_URL']) {
+  for (const key of ['COMPOSE_ENV_FILES', 'DATABASE_URL']) {
     if (key in process.env || key in root) {
       throw new Error(
         `Unset ${key} in the shell and root .env before preparing.`,
+      );
+    }
+  }
+  const db = 'packages/db/.env';
+  if (existsSync(db)) {
+    checkOverrides(db, parseEnv(read(db)), {
+      DATABASE_URL: files['apps/server/.env'].DATABASE_URL,
+    });
+  }
+  const server = 'apps/server/.env';
+  for (const [source, env] of [
+    ['shell', process.env],
+    [server, existsSync(server) ? parseEnv(read(server)) : {}],
+  ]) {
+    for (const key of ['SMTP_USER', 'SMTP_PASSWORD']) {
+      if (key in env)
+        throw new Error(
+          `Conflicting ${key} in ${source}. Mailpit requires no credentials.`,
+        );
+    }
+    if (
+      'SMTP_SECURE' in env &&
+      !/^(false|0|no|off|disabled|n)$/i.test(env.SMTP_SECURE)
+    ) {
+      throw new Error(
+        `Conflicting SMTP_SECURE in ${source}. Mailpit requires SMTP_SECURE=false.`,
       );
     }
   }
@@ -285,9 +320,10 @@ async function main() {
         '-p',
         saved.project,
         '-f',
-        'docker-compose.yml',
+        composeFile,
         'down',
         '--volumes',
+        '--remove-orphans',
       ],
       {
         stdio: 'inherit',
@@ -302,7 +338,13 @@ async function main() {
   const files = settings(state);
   configure(files);
   execFileSync('pnpm', ['install', '--frozen-lockfile'], { stdio: 'inherit' });
-  execFileSync('pnpm', ['run', 'setup'], { stdio: 'inherit' });
+  execFileSync('pnpm', ['run', 'setup'], {
+    stdio: 'inherit',
+    env: {
+      ...process.env,
+      DATABASE_URL: files['apps/server/.env'].DATABASE_URL,
+    },
+  });
   console.log(state.project);
   if (existsSync('apps/web/.env.example'))
     console.log('Web', files['apps/server/.env'].BETTER_AUTH_URL);
