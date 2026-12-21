@@ -75,9 +75,10 @@ Run the browser suites concurrently. After cleaning up the first worktree,
 check readiness and the web proxy in the second and any running primary
 checkout again.
 
-If preparation fails, fix the reported prerequisite or configuration and
-repeat the same command. Preparation adds missing settings and stops on
-conflicting isolation settings. Back up conflicting values and remove
+Stop the worktree's app and test processes before preparing again. Leave
+Compose running. If preparation fails, fix the reported prerequisite or
+configuration and repeat the same command. Preparation fills in missing
+settings and reports conflicts. Back up conflicting values and remove
 only the reported keys to let preparation supply them. Free any assigned
 port taken by another process before retrying. The project name and
 ports are recorded in Git's private directory for that worktree.

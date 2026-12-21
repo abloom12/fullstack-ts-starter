@@ -11,11 +11,19 @@ export default defineConfig(({ command, mode }) => {
     .url({ protocol: /^https?$/ })
     .safeParse(env.API_PROXY_TARGET);
   if (!target.success) throw new Error('Invalid API_PROXY_TARGET');
+  const port = z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(65535)
+    .optional()
+    .safeParse(env.WEB_PORT);
+  if (!port.success) throw new Error('Invalid WEB_PORT');
   return {
     plugins,
     server: {
       host: '127.0.0.1',
-      ...(env.WEB_PORT && { port: Number(env.WEB_PORT), strictPort: true }),
+      ...(port.data && { port: port.data, strictPort: true }),
       proxy: { '/api': target.data },
     },
   };

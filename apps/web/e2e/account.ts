@@ -1,12 +1,13 @@
 import { expect, type APIRequestContext } from '@playwright/test';
 
+import { mailpit } from './api';
+
 export async function emailLink(
   request: APIRequestContext,
   email: string,
   count = 1,
   subject = 'Verify your email',
 ) {
-  const mailpit = 'http://127.0.0.1:' + (process.env.MAILPIT_UI_PORT ?? '8025');
   const search = async () => {
     const response = await request.get(mailpit + '/api/v1/search', {
       params: { query: 'to:' + email },

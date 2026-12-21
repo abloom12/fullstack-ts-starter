@@ -3,14 +3,16 @@ import { randomInt, randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import {
   existsSync,
+  linkSync,
   lstatSync,
   readFileSync,
   readdirSync,
+  unlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { createServer } from 'node:net';
 import { dirname, join } from 'node:path';
-import { parseEnv } from 'node:util';
+import util from 'node:util';
 
 const read = (path) => readFileSync(path, 'utf8');
 const output = (command, ...args) =>
@@ -67,6 +69,53 @@ function checkPrerequisites(base) {
 
 const stateFile = 'starter-worktree.json';
 
+function readState(directory) {
+  const file = join(directory, stateFile);
+  if (!existsSync(file)) return;
+  const invalid = new Error(
+    `Invalid worktree state. Restore ${file} from backup.`,
+  );
+  let state;
+  try {
+    state = JSON.parse(read(file));
+  } catch {
+    throw invalid;
+  }
+  if (
+    !/^starter-[a-f0-9-]{36}$/.test(state?.project) ||
+    !Number.isInteger(state.start) ||
+    state.start < 12000 ||
+    state.start >= 32000
+  ) {
+    throw invalid;
+  }
+  return state;
+}
+
+function saveState(directory, state) {
+  const temp = join(directory, state.project + '.tmp');
+  writeFileSync(temp, JSON.stringify(state), { flag: 'wx' });
+  try {
+    // Publish the complete record without replacing a concurrent allocation.
+    linkSync(temp, join(directory, stateFile));
+  } finally {
+    unlinkSync(temp);
+  }
+}
+
+function ports(start) {
+  return {
+    database: start,
+    smtp: start + 1,
+    mailpit: start + 2,
+    api: start + 3,
+    web: start + 4,
+    testApi: start + 5,
+    testWeb: start + 6,
+    metro: start + 7,
+  };
+}
+
 // Hold the sockets through publication. Also skip blocks reserved by siblings
 // whose dev servers or containers are currently stopped.
 async function allocate(directory) {
@@ -75,20 +124,17 @@ async function allocate(directory) {
     const start = randomInt(1200, 3200) * 10;
     const sockets = [];
     try {
-      for (let i = 0; i < 8; i++) {
+      for (const port of Object.values(ports(start))) {
         const socket = createServer();
         sockets.push(socket);
-        await once(socket.listen(start + i, '127.0.0.1'), 'listening');
+        await once(socket.listen(port, '127.0.0.1'), 'listening');
       }
-      const reserved = readdirSync(siblings).some((name) => {
-        const file = join(siblings, name, stateFile);
-        return existsSync(file) && JSON.parse(read(file)).start === start;
-      });
+      const reserved = readdirSync(siblings).some(
+        (name) => readState(join(siblings, name))?.start === start,
+      );
       if (reserved) continue;
       const state = { project: 'starter-' + randomUUID(), start };
-      writeFileSync(join(directory, stateFile), JSON.stringify(state), {
-        flag: 'wx',
-      });
+      saveState(directory, state);
       return state;
     } catch (error) {
       if (error.code !== 'EADDRINUSE') throw error;
@@ -96,42 +142,61 @@ async function allocate(directory) {
       for (const socket of sockets) socket.close();
     }
   }
-  throw new Error('Could not reserve eight available loopback ports.');
+  throw new Error('Could not reserve available loopback ports.');
+}
+
+async function checkAppPorts(start) {
+  const { api, web, testApi, testWeb, metro } = ports(start);
+  for (const port of [api, web, testApi, testWeb, metro]) {
+    const socket = createServer();
+    try {
+      await once(socket.listen(port, '127.0.0.1'), 'listening');
+    } catch (error) {
+      if (error.code !== 'EADDRINUSE') throw error;
+      throw new Error(
+        `Port ${port} is busy. Stop the app or test server using it before preparing again.`,
+      );
+    } finally {
+      socket.close();
+    }
+  }
 }
 
 function settings({ project, start }) {
-  const api = 'http://127.0.0.1:' + (start + 3);
+  const port = ports(start);
+  const api = 'http://127.0.0.1:' + port.api;
+  const web = existsSync('apps/web/.env.example');
   return {
     '.env': {
       COMPOSE_PROJECT_NAME: project,
-      POSTGRES_PORT: start,
-      MAILPIT_SMTP_PORT: start + 1,
-      MAILPIT_UI_PORT: start + 2,
+      POSTGRES_PORT: port.database,
+      MAILPIT_SMTP_PORT: port.smtp,
+      MAILPIT_UI_PORT: port.mailpit,
     },
     'apps/server/.env': {
-      DATABASE_URL:
-        'postgresql://starter:starter@127.0.0.1:' + start + '/starter',
+      DATABASE_URL: `postgresql://starter:starter@127.0.0.1:${port.database}/starter`,
       SMTP_HOST: '127.0.0.1',
-      SMTP_PORT: start + 1,
-      PORT: start + 3,
+      SMTP_PORT: port.smtp,
+      PORT: port.api,
       MOBILE_API_URL: api,
-      BETTER_AUTH_URL: 'http://127.0.0.1:' + (start + 4),
+      BETTER_AUTH_URL: web ? 'http://127.0.0.1:' + port.web : api,
     },
     'apps/web/.env': {
       API_PROXY_TARGET: api,
-      WEB_PORT: start + 4,
-      E2E_SERVER_PORT: start + 5,
-      E2E_WEB_PORT: start + 6,
-      MAILPIT_UI_PORT: start + 2,
+      WEB_PORT: port.web,
+      E2E_SERVER_PORT: port.testApi,
+      E2E_WEB_PORT: port.testWeb,
+      MAILPIT_UI_PORT: port.mailpit,
     },
     'apps/mobile/.env': {
       EXPO_PUBLIC_API_URL: api,
-      RCT_METRO_PORT: start + 7,
+      RCT_METRO_PORT: port.metro,
     },
   };
 }
 
 function configure(files) {
+  const { parseEnv } = util;
   const root = existsSync('.env') ? parseEnv(read('.env')) : {};
   // Setup loads the root env before migrating. A database override there
   // would take precedence over the isolated server configuration.
@@ -150,29 +215,39 @@ function configure(files) {
       throw new Error(`Use a private, unlinked copy of ${file}.`);
     }
     const current = existing ? parseEnv(read(file)) : {};
-    const defaults = parseEnv(read(example));
-    const additions = [];
-    for (const [key, value] of Object.entries(values)) {
-      if (key in process.env)
-        throw new Error('Unset exported ' + key + ' first.');
-      if (key in current) {
-        if (current[key] !== String(value)) {
-          throw new Error(
-            'Conflicting ' + key + ' in ' + file + '. Expected ' + value,
-          );
+    if (file === 'apps/web/.env' || file === 'apps/mobile/.env') {
+      for (const suffix of [
+        'local',
+        'development',
+        'development.local',
+        'production',
+        'production.local',
+      ]) {
+        const override = file + '.' + suffix;
+        if (existsSync(override)) {
+          checkOverrides(override, parseEnv(read(override)), values);
         }
-      } else {
-        additions.push(key + '=' + value);
       }
     }
-    for (const [key, value] of Object.entries(defaults)) {
-      if (!(key in current || key in values)) additions.push(key + '=' + value);
-    }
+    checkOverrides(file, current, values);
+    const exported = Object.keys(values).find((key) => key in process.env);
+    if (exported) throw new Error(`Unset exported ${exported} first.`);
+    const additions = Object.entries({ ...parseEnv(read(example)), ...values })
+      .filter(([key]) => !(key in current))
+      .map(([key, value]) => key + '=' + value);
     if (!additions.length) continue;
     writeFileSync(file, (existing ? '\n' : '') + additions.join('\n') + '\n', {
       mode: 0o600,
       flag: existing ? 'a' : 'wx',
     });
+  }
+}
+
+function checkOverrides(file, current, values) {
+  for (const [key, value] of Object.entries(values)) {
+    if (key in current && current[key] !== String(value)) {
+      throw new Error(`Conflicting ${key} in ${file}. Expected ${value}`);
+    }
   }
 }
 
@@ -199,17 +274,16 @@ async function main() {
   ) {
     throw new Error('Run at the root of a linked Git worktree.');
   }
-  const file = join(directory, stateFile);
+  const saved = readState(directory);
   if (action === 'cleanup') {
-    if (!existsSync(file)) return;
-    const state = JSON.parse(read(file));
+    if (!saved) return;
     // Never select the project from a potentially copied or edited .env.
     execFileSync(
       'docker',
       [
         'compose',
         '-p',
-        state.project,
+        saved.project,
         '-f',
         'docker-compose.yml',
         'down',
@@ -217,21 +291,21 @@ async function main() {
       ],
       {
         stdio: 'inherit',
-        env: { ...process.env, ...settings(state)['.env'] },
+        env: { ...process.env, ...settings(saved)['.env'] },
       },
     );
     return;
   }
   checkPrerequisites(base);
-  const state = existsSync(file)
-    ? JSON.parse(read(file))
-    : await allocate(directory);
+  if (saved) await checkAppPorts(saved.start);
+  const state = saved ?? (await allocate(directory));
   const files = settings(state);
   configure(files);
   execFileSync('pnpm', ['install', '--frozen-lockfile'], { stdio: 'inherit' });
   execFileSync('pnpm', ['run', 'setup'], { stdio: 'inherit' });
   console.log(state.project);
-  console.log('Web', files['apps/server/.env'].BETTER_AUTH_URL);
+  if (existsSync('apps/web/.env.example'))
+    console.log('Web', files['apps/server/.env'].BETTER_AUTH_URL);
   console.log('API', files['apps/server/.env'].MOBILE_API_URL);
   console.log('Mailpit', 'http://127.0.0.1:' + files['.env'].MAILPIT_UI_PORT);
 }
