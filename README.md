@@ -20,13 +20,16 @@ choose **Retry**. There is no need to rebuild the client.
 
 ## Workspace commands
 
-| Run from the root                   | Purpose                                                    |
-| ----------------------------------- | ---------------------------------------------------------- |
-| `pnpm dev`                          | Watch the shared API and run the server and web client     |
-| `pnpm build`                        | Compile the API and server, then bundle the web client     |
-| `pnpm check`                        | Check formatting, lint, types, tests and production builds |
-| `pnpm format:check` / `pnpm format` | Check or apply Oxfmt formatting                            |
-| `pnpm lint` / `pnpm lint:fix`       | Run type-aware Oxlint or apply available fixes             |
-| `pnpm typecheck`                    | Check TypeScript including test files                      |
-| `pnpm test`                         | Run the API and web tests with Vitest                      |
-| `pnpm run clean`                    | Remove package build outputs and preserve the Turbo cache  |
+| Run from the root                   | Purpose                                                            |
+| ----------------------------------- | ------------------------------------------------------------------ |
+| `pnpm dev`                          | Watch the shared API and run the server and web client             |
+| `pnpm build`                        | Compile the API and server, then bundle the web client             |
+| `pnpm check`                        | Run all [CI checks](docs/development.md) after installing Chromium |
+| `pnpm format:check` / `pnpm format` | Check or apply Oxfmt formatting                                    |
+| `pnpm lint` / `pnpm lint:fix`       | Run type-aware Oxlint or apply available fixes                     |
+| `pnpm typecheck`                    | Check TypeScript including test files                              |
+| `pnpm test`                         | Run unit and component tests                                       |
+| `pnpm test:watch`                   | Watch tests for changes                                            |
+| `pnpm test:integration`             | Run workspace integration suites                                   |
+| `pnpm test:e2e`                     | Build web and server and run Playwright                            |
+| `pnpm run clean`                    | Remove package build outputs and preserve the Turbo cache          |
