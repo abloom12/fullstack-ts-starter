@@ -1,10 +1,8 @@
 import { defineConfig } from '@playwright/test';
 
+import { apiURL, serverPort } from './e2e/api';
 const webPort = Number(process.env.E2E_WEB_PORT ?? 4173);
-const serverPort = Number(process.env.E2E_SERVER_PORT ?? 4174);
 const baseURL = 'http://127.0.0.1:' + webPort;
-const apiURL = 'http://127.0.0.1:' + serverPort;
-
 export default defineConfig({
   testDir: './e2e',
   forbidOnly: !!process.env.CI,

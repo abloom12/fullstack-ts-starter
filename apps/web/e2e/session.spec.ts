@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 
 import { verifiedAccount } from './account';
+import { apiURL } from './api';
 
 test('the protected API accepts only an active session', async ({
   request,
@@ -159,14 +160,13 @@ test('mobile sign-out invalidates only that session', async ({
   request,
   page,
 }) => {
-  const api = 'http://127.0.0.1:' + (process.env.E2E_SERVER_PORT ?? 4174);
   const credentials = await verifiedAccount(request);
   await page.request.post('/api/auth/sign-in/email', { data: credentials });
   await page.goto('/home');
   await expect(page.getByText(credentials.email)).toBeVisible();
 
   const headers = { 'expo-origin': 'acme://' };
-  const signIn = await request.post(api + '/api/auth/sign-in/email', {
+  const signIn = await request.post(apiURL + '/api/auth/sign-in/email', {
     headers,
     data: credentials,
   });
@@ -175,7 +175,7 @@ test('mobile sign-out invalidates only that session', async ({
     cookie.name.endsWith('session_token'),
   )!;
   const mobileViewer = () =>
-    request.get(api + '/api/trpc/viewer', {
+    request.get(apiURL + '/api/trpc/viewer', {
       headers: {
         origin: 'acme://',
         cookie: session.name + '=' + session.value,
@@ -184,7 +184,7 @@ test('mobile sign-out invalidates only that session', async ({
   expect(await (await mobileViewer()).json()).toMatchObject({
     result: { data: { email: credentials.email } },
   });
-  const signOut = await request.post(api + '/api/auth/sign-out', {
+  const signOut = await request.post(apiURL + '/api/auth/sign-out', {
     headers,
     data: {},
   });

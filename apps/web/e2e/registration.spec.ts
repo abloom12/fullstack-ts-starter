@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 
 import { emailLink } from './account';
+import { apiURL } from './api';
 
 test('verification unlocks the registered account', async ({
   page,
@@ -89,18 +90,17 @@ test('invalid input and server failures leave the form usable', async ({
 test('mobile verification returns to the app and unlocks the same browser account', async ({
   request,
 }) => {
-  const api = 'http://127.0.0.1:' + (process.env.E2E_SERVER_PORT ?? 4174);
   const email = `mobile-${crypto.randomUUID()}@example.com`;
   const credentials = { email, password: 'test-passphrase' };
   const callbackURL = 'acme://verify-email?verified=1';
-  const registration = await request.post(api + '/api/auth/sign-up/email', {
+  const registration = await request.post(apiURL + '/api/auth/sign-up/email', {
     headers: { 'expo-origin': 'acme://' },
     data: { ...credentials, name: 'Alex', callbackURL },
   });
   expect(registration.status()).toBe(200);
   const { user } = await registration.json();
   const link = new URL(await emailLink(request, email));
-  expect(link.origin).toBe(api);
+  expect(link.origin).toBe(apiURL);
   const follow = async () => {
     const response = await request.get(link.href, { maxRedirects: 0 });
     expect(response.status()).toBe(302);

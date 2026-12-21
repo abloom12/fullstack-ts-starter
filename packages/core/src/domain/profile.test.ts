@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 
-import { profileUpdateSchema } from './index.ts';
+import { profileUpdateSchema } from './profile.ts';
 
 test('a profile edit trims names and only accepts the editable name', () => {
   expect(profileUpdateSchema.parse({ name: '  María Chen  ' })).toEqual({

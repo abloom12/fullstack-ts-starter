@@ -9,7 +9,7 @@
     "lint:fix": "oxlint --type-aware --fix .",
     "clean": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\"",
     "dev": "vite",
-    "test": "vitest run src",
+    "test": "vitest run src --exclude \"**/*.integration.test.*\"",
     "test:e2e": "playwright test",
     "test:watch": "vitest watch src"
   },

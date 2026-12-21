@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest';
 
-import { createProfileService, type Profile } from '../index.ts';
+import type { Profile } from '../domain/profile.ts';
+import { createProfileService } from './profile.ts';
 
 function profiles() {
   const accounts = new Map<string, Profile>([
