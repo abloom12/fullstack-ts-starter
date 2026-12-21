@@ -30,6 +30,7 @@ function start(providers: string[]) {
   const database = createDatabase(pool);
   const auth = createAuth({
     baseURL: origin,
+    testMode: true,
     secret: settings.BETTER_AUTH_SECRET,
     socialProviders: settings.socialProviders,
     database,

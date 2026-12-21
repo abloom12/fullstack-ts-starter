@@ -31,6 +31,10 @@ beforeEach(() => {
     const path = new URL(request.url).pathname;
     const authorized = request.headers.get('cookie') === cookie;
     if (path === '/api/auth/sign-in/social') {
+      const origin =
+        request.headers.get('origin') ?? request.headers.get('expo-origin');
+      if (origin !== 'acme://')
+        return Response.json({ message: 'Forbidden' }, { status: 403 });
       const body = await request.json();
       if (
         body.provider !== 'google' ||
@@ -228,6 +232,13 @@ test('expiry removes cached account details before a new sign-in', async () => {
 });
 
 test('social sign-in can recover from dismissal and denied consent before reaching home', async () => {
+  // A development build may include Metro's host in a generated app link.
+  jest
+    .spyOn(
+      jest.requireMock<typeof import('expo-linking')>('expo-linking'),
+      'createURL',
+    )
+    .mockReturnValue('acme://192.0.2.1:8081');
   mockBrowser
     .mockResolvedValueOnce({ type: 'cancel' })
     .mockResolvedValueOnce({
