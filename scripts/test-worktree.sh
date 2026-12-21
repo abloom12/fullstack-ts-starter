@@ -16,21 +16,46 @@ cleanup() {
 cd "$tree"
 trap cleanup EXIT
 
-reject() {
-  file=$1
-  key=$2
-  printf '%s=%s\n' "$key" "$3" > "$file"
-  before=$(cksum "$file")
+expect_conflict() {
   if log=$(worktree prepare HEAD 2>&1); then
-    echo "Expected rejection of $file $key" >&2
+    echo "Expected rejection of $1 $2" >&2
     exit 1
   fi
-  echo "$log" | grep -F "$file" | grep -F "$key"
+  echo "$log" | grep -F "$1" | grep -F "$2"
+}
+
+reject() {
+  file=$1
+  printf '%s=%s\n' "$2" "$3" > "$file"
+  before=$(cksum "$file")
+  expect_conflict "$file" "$2"
   test "$before" = "$(cksum "$file")"
   rm "$file"
 }
 
 reject packages/db/.env DATABASE_URL postgresql://localhost:1/wrong
+
+# Drizzle's dotenv loader can otherwise replace the assigned migration URL.
+echo 'DATABASE_URL=postgresql://localhost:1/wrong' > packages/db/.env.local
+printf 'DOTENV_CONFIG_PATH=.env.local\nDOTENV_CONFIG_OVERRIDE=true\n' > .env
+before=$(cksum .env packages/db/.env.local)
+expect_conflict .env DOTENV_CONFIG
+test "$before" = "$(cksum .env packages/db/.env.local)"
+rm .env
+reject .env DOTENV_CONFIG_OVERRIDE true
+(
+  export DOTENV_CONFIG_PATH=.env.local DOTENV_CONFIG_OVERRIDE=true
+  expect_conflict shell DOTENV_CONFIG
+  unset DOTENV_CONFIG_PATH
+  expect_conflict shell DOTENV_CONFIG_OVERRIDE
+)
+rm packages/db/.env.local
+
+# Reject a non-file before attempting to read any server settings.
+mkdir apps/server/.env
+expect_conflict apps/server/.env 'private, unlinked copy'
+rmdir apps/server/.env
+
 reject apps/server/.env SMTP_SECURE true
 reject apps/server/.env SMTP_USER sender
 reject apps/server/.env SMTP_PASSWORD example-password

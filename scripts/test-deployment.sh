@@ -5,8 +5,11 @@ set -eu
 project="deployment-$(node -p 'crypto.randomUUID()')"
 export POSTGRES_PORT=0 MAILPIT_SMTP_PORT=0 MAILPIT_UI_PORT=0
 E2E_WEB_PORT=$(node --env-file-if-exists=apps/web/.env --input-type=module -e '
-  import { readPort } from "./apps/web/port.ts";
-  console.log(readPort("E2E_WEB_PORT", process.env.E2E_WEB_PORT ?? 45173));
+  import { z } from "zod";
+  const port = z.coerce.number().int().min(1).max(65535)
+    .safeParse(process.env.E2E_WEB_PORT ?? 45173);
+  if (!port.success) throw new Error("Invalid E2E_WEB_PORT");
+  console.log(port.data);
 ')
 export E2E_WEB_PORT
 BETTER_AUTH_SECRET=$(node -p "require('node:crypto').randomBytes(32).toString('hex')")

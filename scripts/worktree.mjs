@@ -204,16 +204,34 @@ function settings({ project, start }) {
   };
 }
 
+function readLocalEnv(file) {
+  const stat = lstatSync(file, { throwIfNoEntry: false });
+  if (!stat) return;
+  if (!stat.isFile() || stat.nlink !== 1) {
+    throw new Error(`Use a private, unlinked copy of ${file}.`);
+  }
+  return util.parseEnv(read(file));
+}
+
 function configure(files) {
   const { parseEnv } = util;
-  const root = existsSync('.env') ? parseEnv(read('.env')) : {};
-  // Setup loads the root env before migrating. A database override there
-  // would take precedence over the isolated server configuration.
-  for (const key of ['COMPOSE_ENV_FILES', 'DATABASE_URL']) {
-    if (key in process.env || key in root) {
-      throw new Error(
-        `Unset ${key} in the shell and root .env before preparing.`,
-      );
+  const local = Object.fromEntries(
+    Object.keys(files).map((file) => [file, readLocalEnv(file)]),
+  );
+  // Setup loads the root env before Drizzle reads dotenv. An override can
+  // replace even the DATABASE_URL passed explicitly to setup.
+  for (const [source, env] of [
+    ['shell', process.env],
+    ['root .env', local['.env'] ?? {}],
+  ]) {
+    for (const key of [
+      'COMPOSE_ENV_FILES',
+      'DATABASE_URL',
+      'DOTENV_CONFIG_PATH',
+      'DOTENV_CONFIG_OVERRIDE',
+    ]) {
+      if (key in env)
+        throw new Error(`Unset ${key} in the ${source} before preparing.`);
     }
   }
   const db = 'packages/db/.env';
@@ -225,7 +243,7 @@ function configure(files) {
   const server = 'apps/server/.env';
   for (const [source, env] of [
     ['shell', process.env],
-    [server, existsSync(server) ? parseEnv(read(server)) : {}],
+    [server, local[server] ?? {}],
   ]) {
     for (const key of ['SMTP_USER', 'SMTP_PASSWORD']) {
       if (key in env)
@@ -245,11 +263,8 @@ function configure(files) {
   for (const [file, values] of Object.entries(files)) {
     const example = file + '.example';
     if (!existsSync(example)) continue;
-    const existing = lstatSync(file, { throwIfNoEntry: false });
-    if (existing && (!existing.isFile() || existing.nlink !== 1)) {
-      throw new Error(`Use a private, unlinked copy of ${file}.`);
-    }
-    const current = existing ? parseEnv(read(file)) : {};
+    const existing = local[file];
+    const current = existing ?? {};
     if (file === 'apps/web/.env' || file === 'apps/mobile/.env') {
       for (const suffix of [
         'local',
