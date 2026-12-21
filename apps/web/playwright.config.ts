@@ -18,6 +18,8 @@ export default defineConfig({
             PORT: String(serverPort),
             BETTER_AUTH_URL: baseURL,
             MOBILE_API_URL: apiURL,
+            GITHUB_CLIENT_ID: 'test-github',
+            GITHUB_CLIENT_SECRET: 'test-only',
           },
           url: apiURL + '/health/ready',
         },

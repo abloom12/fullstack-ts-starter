@@ -23,6 +23,7 @@ const mailer = createTransport({
 const database = createDatabase(pool);
 const auth = createAuth({
   database,
+  socialProviders: settings.socialProviders,
   secret: settings.BETTER_AUTH_SECRET,
   baseURL: settings.BETTER_AUTH_URL,
   mobileAPI: settings.MOBILE_API_URL,
@@ -32,6 +33,7 @@ const auth = createAuth({
 const server = createServer(() => pool.query(probe), {
   origin: settings.BETTER_AUTH_URL,
   services: { profile: createProfileService(createProfileStore(database)) },
+  providers: auth.providers,
   handler: auth.handler,
   readViewer: auth.readViewer,
 });

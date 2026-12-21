@@ -13,6 +13,7 @@ export interface Services {
 
 const t = initTRPC
   .context<{
+    providers?: string[] | undefined;
     services?: Services | undefined;
     readViewer: () => Promise<Viewer | null>;
   }>()

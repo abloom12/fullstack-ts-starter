@@ -13,6 +13,9 @@ interface AuthOptions {
   secret: string;
   baseURL: string;
   mobileAPI?: string | undefined;
+  socialProviders?: Partial<
+    Record<'google' | 'github', { clientId: string; clientSecret: string }>
+  >;
   sendMail: (
     message: Awaited<ReturnType<typeof verificationMessage>>,
   ) => Promise<unknown>;
@@ -23,10 +26,13 @@ export function createAuth({
   secret,
   baseURL,
   mobileAPI,
+  socialProviders = {},
   sendMail,
 }: AuthOptions) {
   const pending = new Set<Promise<unknown>>();
   const auth = betterAuth({
+    socialProviders,
+    onAPIError: { errorURL: baseURL + '/sign-in' },
     secret,
     baseURL,
     // Keep profile edits on the validated tRPC route.
@@ -69,6 +75,7 @@ export function createAuth({
     },
   });
   return {
+    providers: Object.keys(socialProviders),
     handler: auth.handler,
     readViewer: async (headers: Headers) => {
       const session = await auth.api.getSession({

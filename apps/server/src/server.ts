@@ -10,6 +10,7 @@ export function createServer(
   checkDatabase: () => Promise<unknown>,
   auth?: {
     origin: string;
+    providers?: string[];
     services: Services;
     readViewer: (headers: Headers) => Promise<Viewer | null>;
     handler: (request: Request) => Promise<Response>;
@@ -52,6 +53,7 @@ export function createServer(
         res.header('Cache-Control', 'no-store');
         let viewer: Promise<Viewer | null> | undefined;
         return {
+          providers: auth?.providers,
           services: auth?.services,
           readViewer: () =>
             (viewer ??= auth

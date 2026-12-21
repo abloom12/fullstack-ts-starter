@@ -9,6 +9,11 @@ const fetch = jest.spyOn(globalThis, 'fetch');
 const user = { id: '1', email: 'alex@example.com', name: 'Alex' };
 const cookie = 'better-auth.session_token=signed-token';
 
+const mockBrowser = jest.fn();
+jest.mock('expo-web-browser', () => ({
+  openAuthSessionAsync: (...args: unknown[]) => mockBrowser(...args),
+}));
+
 const mockStore = new Map<string, string>();
 jest.mock('expo-secure-store', () => {
   return {
@@ -25,8 +30,23 @@ beforeEach(() => {
     const request = new Request(...args);
     const path = new URL(request.url).pathname;
     const authorized = request.headers.get('cookie') === cookie;
+    if (path === '/api/auth/sign-in/social') {
+      const body = await request.json();
+      if (
+        body.provider !== 'google' ||
+        body.callbackURL !== 'acme://' ||
+        body.errorCallbackURL !== 'acme://'
+      )
+        throw new Error('Unexpected provider or callback');
+      return Response.json({
+        redirect: true,
+        url: 'https://accounts.google.com/o/oauth2/v2/auth?state=test',
+      });
+    }
     if (path === '/api/trpc/status')
-      return Response.json({ result: { data: { message: 'Connected' } } });
+      return Response.json({
+        result: { data: { message: 'Connected', providers: ['google'] } },
+      });
     if (path === '/api/auth/sign-in/email') {
       const { email, password } = await request.json();
       if (email !== user.email || password !== 'valid-password')
@@ -205,4 +225,29 @@ test('expiry removes cached account details before a new sign-in', async () => {
     await screen.unmount();
     jest.useRealTimers();
   }
+});
+
+test('social sign-in can recover from dismissal and denied consent before reaching home', async () => {
+  mockBrowser
+    .mockResolvedValueOnce({ type: 'cancel' })
+    .mockResolvedValueOnce({
+      type: 'success',
+      url: 'acme://?error=access_denied',
+    })
+    .mockResolvedValueOnce({
+      type: 'success',
+      url:
+        'acme://?cookie=' + encodeURIComponent(cookie + '; Path=/; HttpOnly'),
+    });
+  await renderRouter('./src/app');
+  const google = /^Continue with Google$/i;
+  await press(google);
+  expect(await screen.findByRole('alert')).toHaveTextContent(/try again/i);
+  expect(screen.queryByRole('button', { name: /github/i })).toBeNull();
+  await press(google);
+  expect(await screen.findByRole('alert')).toHaveTextContent(/try again/i);
+  expect(screen.getByLabelText('Password')).toBeVisible();
+  await press(google);
+  expect(await screen.findByText(user.email)).toBeVisible();
+  expect(screen).toHavePathname('/home');
 });

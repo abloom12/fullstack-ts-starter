@@ -6,6 +6,7 @@ import { useState, useEffect } from 'react';
 import { useTRPC, endSession } from './app';
 import { auth } from './auth';
 import { useAppForm } from './form';
+import { SocialSignIn } from './social';
 
 export function SignIn() {
   const [error, setError] = useState('');
@@ -78,6 +79,7 @@ export function SignIn() {
           )}
         </form.Subscribe>
       </form>
+      <SocialSignIn />
       <a href="/" className="mt-5 inline-block">
         Create an account
       </a>
