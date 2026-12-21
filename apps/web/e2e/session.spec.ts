@@ -64,6 +64,11 @@ test('signing out removes private information and prevents returning to home', a
   await page.request.post('/api/auth/sign-in/email', { data: credentials });
   await page.goto('/home');
   await expect(page.getByText(credentials.email)).toBeVisible();
+  // Let protected requests finish after sign-out but before the next page loads.
+  await page.route('**/sign-in?reason=signed-out', async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    await route.continue();
+  });
   await page.getByRole('button', { name: 'Sign out' }).click();
   await expect(page.getByText('You have signed out.')).toBeVisible();
   await expect(page.getByText(credentials.email)).toHaveCount(0);
