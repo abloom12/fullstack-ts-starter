@@ -15,8 +15,8 @@ from the approved one, ask the user a short question naming the proposed
 interface and its coverage. Wait for confirmation before writing tests
 there. You can continue at approved seams.
 
-Follow the TDD skill's red → green loop for one behavior at a time.
-Leave refactoring for code review.
+For red, green and refactoring, follow the TDD skill's
+[rules of the loop](../../.agents/skills/tdd/SKILL.md#rules-of-the-loop).
 
 ## Example
 
