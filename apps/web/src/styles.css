@@ -44,7 +44,7 @@ label {
 
 input {
   width: 100%;
-  border: 1px solid light-dark(#879b9e, #738a90);
+  border: 1px solid light-dark(#819699, #738a90);
   border-radius: 0.55rem;
   padding: 0.65rem 0.8rem;
 }

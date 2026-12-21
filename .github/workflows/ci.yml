@@ -25,3 +25,4 @@ jobs:
       - run: pnpm test:setup
       - run: pnpm --filter @acme/web exec playwright install --with-deps chromium --only-shell
       - run: pnpm check
+      - run: pnpm test:deployment

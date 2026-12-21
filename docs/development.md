@@ -8,6 +8,7 @@ pnpm install --frozen-lockfile
 pnpm --filter @acme/web exec playwright install chromium --only-shell
 pnpm run setup
 pnpm check
+pnpm test:deployment
 ```
 
 Add `--with-deps` to the Playwright install on Linux hosts missing browser
@@ -30,7 +31,27 @@ CI uses `pnpm test:setup` in place of `pnpm run setup`. This needs a fresh
 checkout with no local env files, the default ports and port 4317 free, a
 POSIX shell and curl. It checks a repeat run with edited configuration and
 a registered account, invalid settings and a database outage. It leaves the
-services running for Playwright.
+services running for Playwright. The final [deployment smoke
+test](deployment.md#smoke-test) builds and tests both images using a
+separate disposable database.
+
+## Check a fresh checkout
+
+Follow [the first run](../README.md) without provider credentials.
+Register and verify through Mailpit, then sign in with the same account
+in a second browser profile. Save a new name in the first and reopen
+**Edit profile** in the second. Stop the apps, change a local setting
+such as `LOG_LEVEL` in `apps/server/.env`, rerun setup and restart dev.
+Confirm the setting and saved name survived. Revoke the other session
+in **Manage sessions**. Refresh there and check for a sign-in prompt.
+Finish with [password recovery](#password-recovery).
+
+Try the journey at 320px and desktop widths, in both system themes.
+Use Tab and Shift+Tab to check focus and Enter to submit. With a screen
+reader, check field labels, invalid input descriptions, error alerts and
+save confirmations. Disconnect the API, then restart it and retry.
+Automated accessibility assertions cover semantics. Check actual speech
+and focus on the platforms you support.
 
 ## Local services and recovery
 

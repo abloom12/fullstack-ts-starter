@@ -18,6 +18,10 @@ and [Mailpit](http://127.0.0.1:8025), builds shared packages and migrates the
 database. Rerun it safely after pulling changes. See [local development](docs/development.md)
 for port changes, migrations and recovery.
 
+Read [architecture](docs/architecture.md) to trace a profile edit,
+[customization](docs/customization.md) to rename the project or remove a
+client, and [deployment](docs/deployment.md) to ship the API or web image.
+
 ## Independent processes
 
 Run `pnpm exec turbo run build --filter=@acme/server...`, then `pnpm --filter @acme/server start` to serve the compiled
