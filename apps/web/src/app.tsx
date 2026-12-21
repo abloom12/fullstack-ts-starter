@@ -6,20 +6,14 @@ import {
 } from '@tanstack/react-query';
 import { createTRPCClient, httpLink } from '@trpc/client';
 import { createTRPCContext } from '@trpc/tanstack-react-query';
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, useLayoutEffect, useState } from 'react';
 
 export const { TRPCProvider, useTRPC } = createTRPCContext<AppRouter>();
-
-// A session refresh or a late 401 must not replace the sign-out redirect
-// while the sign-in page is loading.
-let signedOut = false;
 
 export function endSession(
   client: QueryClient,
   reason: 'expired' | 'signed-out',
 ) {
-  if (signedOut) return;
-  signedOut = reason === 'signed-out';
   client.clear();
   window.location.replace('/sign-in?reason=' + reason);
 }
@@ -44,6 +38,39 @@ function Status() {
   );
 }
 
+function createClients(sessionId?: string) {
+  const queryClient = new QueryClient();
+  let active = false;
+  const trpcClient = createTRPCClient<AppRouter>({
+    links: [
+      httpLink({
+        url: '/api/trpc',
+        headers: sessionId ? { 'x-expected-session': sessionId } : {},
+        async fetch(input, init) {
+          const response = await fetch(input, {
+            ...init,
+            signal: init?.signal ?? null,
+          });
+          if (active && sessionId && response.status === 401) {
+            queryClient.clear();
+            window.location.reload();
+          }
+          return response;
+        },
+      }),
+    ],
+  });
+  // Responses from a discarded session must not reload the new screen.
+  function mount() {
+    active = true;
+    return () => {
+      active = false;
+      queryClient.clear();
+    };
+  }
+  return { queryClient, trpcClient, mount };
+}
+
 export function DataProvider({
   children,
   sessionId,
@@ -51,28 +78,10 @@ export function DataProvider({
   children: ReactNode;
   sessionId?: string;
 }) {
-  const [queryClient] = useState(() => new QueryClient());
-  const [trpcClient] = useState(() =>
-    createTRPCClient<AppRouter>({
-      links: [
-        httpLink({
-          url: '/api/trpc',
-          headers: sessionId ? { 'x-expected-session': sessionId } : {},
-          async fetch(input, init) {
-            const response = await fetch(input, {
-              ...init,
-              signal: init?.signal ?? null,
-            });
-            if (sessionId && response.status === 401 && !signedOut) {
-              queryClient.clear();
-              window.location.reload();
-            }
-            return response;
-          },
-        }),
-      ],
-    }),
+  const [{ queryClient, trpcClient, mount }] = useState(() =>
+    createClients(sessionId),
   );
+  useLayoutEffect(mount, [mount]);
   return (
     <QueryClientProvider client={queryClient}>
       <TRPCProvider trpcClient={trpcClient} queryClient={queryClient}>
