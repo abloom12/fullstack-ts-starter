@@ -10,10 +10,16 @@ import { type ReactNode, useState } from 'react';
 
 export const { TRPCProvider, useTRPC } = createTRPCContext<AppRouter>();
 
+// Better Auth can report a missing session while the sign-out redirect
+// is still loading. Keep the explicit result until the new page takes over.
+let signedOut = false;
+
 export function endSession(
   client: QueryClient,
   reason: 'expired' | 'signed-out',
 ) {
+  if (signedOut) return;
+  signedOut = reason === 'signed-out';
   client.clear();
   window.location.replace('/sign-in?reason=' + reason);
 }
