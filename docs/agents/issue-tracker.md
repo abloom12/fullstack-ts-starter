@@ -65,13 +65,22 @@ is closed.
 
 ### Verified — resolve issues
 
-Once all tickets are integrated, run `/code-review` from the starting SHA.
-Integrate fixes, review them and run the
+Once all tickets are integrated, record the integration tip's full SHA.
+Before review, before final verification and before recording success,
+confirm `git rev-parse HEAD` matches that SHA and
+`git status --porcelain --untracked-files=all` prints nothing in the
+integration working tree.
+
+Run `/code-review` from the starting SHA, then the
 [final checks](../development.md#reproduce-ci-locally) and spec acceptance
-checks on the resulting tip. Record results against its SHA. Any outstanding
-finding, failed or incomplete check, or change to the reviewed tip keeps
-closure on hold. On resume, repeat review and checks if passing results
-for that exact tip are unavailable.
+checks. Keep issues open if any finding remains, any check fails or is
+incomplete, the tree becomes dirty or HEAD changes. Commit and integrate
+fixes, record the new tip and repeat review and verification.
+
+Record success against the SHA with evidence of all three clean-tree and
+HEAD checks. On resume, reuse passing results only if they include that
+evidence and the integration working tree is still clean at the same SHA.
+Otherwise repeat review and verification.
 
 After verification, process tickets in dependency order, then the spec.
 For each, read `gh issue view <n> --json state,comments`. Skip closed
