@@ -186,6 +186,9 @@ importers:
       '@acme/auth':
         specifier: workspace:*
         version: link:../../packages/auth
+      '@acme/core':
+        specifier: workspace:*
+        version: link:../../packages/core
       '@acme/db':
         specifier: workspace:*
         version: link:../../packages/db
@@ -214,6 +217,9 @@ importers:
       '@types/nodemailer':
         specifier: 8.0.2
         version: 8.0.2
+      esbuild:
+        specifier: 0.28.2
+        version: 0.28.2
       typescript:
         specifier: 'catalog:'
         version: 7.1.2
@@ -305,6 +311,9 @@ importers:
 
   packages/api:
     dependencies:
+      '@acme/core':
+        specifier: workspace:*
+        version: link:../core
       '@trpc/server':
         specifier: 'catalog:'
         version: 11.37.2(@types/ws@8.18.2)(fastify@5.12.10)(typescript@7.1.2)
@@ -318,6 +327,9 @@ importers:
       typescript:
         specifier: 'catalog:'
         version: 7.1.2
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.2(@types/node@26.6.12)(jsdom@31.3.0(@noble/hashes@2.5.1))(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.16))
 
   packages/auth:
     dependencies:
@@ -371,9 +383,15 @@ importers:
       typescript:
         specifier: 'catalog:'
         version: 7.1.2
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.2(@types/node@26.6.12)(jsdom@31.3.0(@noble/hashes@2.5.1))(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.16))
 
   packages/db:
     dependencies:
+      '@acme/core':
+        specifier: workspace:*
+        version: link:../core
       drizzle-orm:
         specifier: 0.45.4
         version: 0.45.4(@types/pg@8.23.1)(kysely@0.29.10)(pg@8.23.1)

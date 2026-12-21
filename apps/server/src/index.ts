@@ -1,5 +1,6 @@
 import { createAuth } from '@acme/auth';
-import { createDatabase, createPool } from '@acme/db';
+import { createProfileService } from '@acme/core';
+import { createProfileStore, createDatabase, createPool } from '@acme/db';
 import { createTransport } from 'nodemailer';
 
 import { readSettings } from './config.ts';
@@ -19,8 +20,9 @@ const mailer = createTransport({
       auth: { user: settings.SMTP_USER, pass: settings.SMTP_PASSWORD },
     }),
 });
+const database = createDatabase(pool);
 const auth = createAuth({
-  database: createDatabase(pool),
+  database,
   secret: settings.BETTER_AUTH_SECRET,
   baseURL: settings.BETTER_AUTH_URL,
   mobileAPI: settings.MOBILE_API_URL,
@@ -29,6 +31,7 @@ const auth = createAuth({
 });
 const server = createServer(() => pool.query(probe), {
   origin: settings.BETTER_AUTH_URL,
+  services: { profile: createProfileService(createProfileStore(database)) },
   handler: auth.handler,
   readViewer: auth.readViewer,
 });

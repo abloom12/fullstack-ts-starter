@@ -35,24 +35,25 @@ test('the protected API accepts only an active session', async ({
   expect(replay.status()).toBe(401);
 });
 
-test('a visitor must sign in to reach home and stays signed in across reloads', async ({
-  page,
-  request,
-}) => {
-  const { email, password } = await verifiedAccount(request);
-  await page.goto('/home');
-  await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
-  await expect(page).toHaveURL(/\/sign-in/);
-  await page.getByLabel('Email address').fill(email);
-  await page.getByLabel('Password').fill(password);
-  const viewer = page.waitForResponse('**/api/trpc/viewer*');
-  await page.getByRole('button', { name: 'Sign in' }).click();
-  expect((await viewer).status()).toBe(200);
-  await expect(page).toHaveURL('/home');
-  await expect(page.getByText(email)).toBeVisible();
-  await page.reload();
-  await expect(page.getByText(email)).toBeVisible();
-});
+test(
+  'a visitor must sign in to reach home and stays signed in across reloads',
+  { tag: '@deployment' },
+  async ({ page, request }) => {
+    const { email, password } = await verifiedAccount(request);
+    await page.goto('/home');
+    await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
+    await expect(page).toHaveURL(/\/sign-in/);
+    await page.getByLabel('Email address').fill(email);
+    await page.getByLabel('Password').fill(password);
+    const viewer = page.waitForResponse('**/api/trpc/viewer*');
+    await page.getByRole('button', { name: 'Sign in' }).click();
+    expect((await viewer).status()).toBe(200);
+    await expect(page).toHaveURL('/home');
+    await expect(page.getByText(email)).toBeVisible();
+    await page.reload();
+    await expect(page.getByText(email)).toBeVisible();
+  },
+);
 
 test('signing out removes private information and prevents returning to home', async ({
   page,
