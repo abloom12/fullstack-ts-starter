@@ -15,6 +15,7 @@ export default defineConfig({
         {
           command: 'pnpm --filter @acme/server start',
           env: {
+            NODE_ENV: 'test',
             PORT: String(serverPort),
             BETTER_AUTH_URL: baseURL,
             MOBILE_API_URL: apiURL,

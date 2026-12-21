@@ -8,7 +8,6 @@ import { createServer } from './server.ts';
 
 const settings = readSettings();
 const pool = createPool(settings.DATABASE_URL);
-pool.on('error', () => console.error('Lost idle database connection'));
 const probe = { text: 'select 1', query_timeout: 2000 };
 const mailer = createTransport({
   host: settings.SMTP_HOST,
@@ -26,21 +25,39 @@ const auth = createAuth({
   secret: settings.BETTER_AUTH_SECRET,
   baseURL: settings.BETTER_AUTH_URL,
   mobileAPI: settings.MOBILE_API_URL,
+  testMode: process.env.NODE_ENV === 'test',
+  onBackgroundError: () =>
+    server.log.error('Authentication background task failed'),
   sendMail: (message) =>
     mailer.sendMail({ from: settings.SMTP_FROM, ...message }),
 });
-const server = createServer(() => pool.query(probe), {
-  origin: settings.BETTER_AUTH_URL,
-  services: { profile: createProfileService(createProfileStore(database)) },
-  handler: auth.handler,
-  readViewer: auth.readViewer,
-});
+const server = createServer(
+  () => pool.query(probe),
+  {
+    origin: settings.BETTER_AUTH_URL,
+    services: { profile: createProfileService(createProfileStore(database)) },
+    handler: auth.handler,
+    readViewer: auth.readViewer,
+  },
+  { trustedProxies: settings.TRUSTED_PROXIES, logLevel: settings.LOG_LEVEL },
+);
+pool.on('error', () => server.log.error('Lost idle database connection'));
 server.addHook('onClose', async () => {
   await auth.drain();
   await pool.end();
 });
-const address = await server.listen({
+await server.listen({
   host: settings.HOST,
   port: settings.PORT,
 });
-console.log(`API listening at ${address}`);
+
+function shutdown() {
+  server.log.info('Draining requests');
+  void server.close().catch(() => {
+    server.log.error('Server shutdown failed');
+    process.exitCode = 1;
+  });
+}
+
+process.once('SIGTERM', shutdown);
+process.once('SIGINT', shutdown);
