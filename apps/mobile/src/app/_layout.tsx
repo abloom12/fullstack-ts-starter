@@ -47,6 +47,7 @@ function Routes() {
       </Stack.Protected>
       <Stack.Protected guard={active}>
         <Stack.Screen name="home" />
+        <Stack.Screen name="sessions" />
       </Stack.Protected>
     </Stack>
   );
