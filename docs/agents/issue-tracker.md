@@ -20,7 +20,80 @@ Link children with `gh issue edit <parent> --add-sub-issue <child>`.
 Record blockers with `gh issue edit <child> --add-blocked-by <blocker>`.
 If unavailable, add `Part of #<parent>` and `Blocked by: #<n>` lines as needed
 at the top of the child body and list children in the parent task list.
-Work can start once all blockers are closed.
+
+Wait for all blockers to close outside a coordinated spec build. This
+includes standalone `/implement` tickets and Wayfinder.
+
+## Coordinated spec builds
+
+For `/implement-spec`, the coordinator owns the integration branch and
+issue closure. Keep the spec and tickets open through final verification.
+Use plain issue references in commits and any requested draft PR to avoid
+automatic closure before verification.
+
+### Integrated — schedule dependents
+
+Create the integration branch once and reuse it on resume. Record its
+starting SHA for review. Have the merger record each ticket in the branch
+history with a dedicated merge commit. For example, for ticket #41 run
+
+```sh
+git switch spec-40
+git merge --no-ff -m "Integrate #41 for spec #40" worker-41
+git rev-parse HEAD
+```
+
+The merge commit's full SHA is the ticket's integration record. Before
+dispatching workers, after each merge and on resume, rebuild the list
+from `git log --first-parent --merges --format='%H %s' spec-40`. Match
+the ticket and spec in the subject and check each recorded SHA with
+`git merge-base --is-ancestor <sha> spec-40`.
+Only exit 0 counts. A worker commit alone, a missing record or a failed
+ancestry check cannot unblock work. Reconcile missing or reverted merges
+with the existing worker before retrying.
+
+Skip integrated tickets even when open. Resume existing workers instead
+of dispatching duplicates. Start a new worker on the integration tip when
+every prerequisite in this build is integrated and every external blocker
+is closed.
+
+### Verified — resolve issues
+
+Once all tickets are integrated, run `/code-review` from the starting SHA.
+Integrate fixes, review them and run the
+[final checks](../development.md#reproduce-ci-locally) and spec acceptance
+checks on the resulting tip. Record results against its SHA. Any outstanding finding,
+failed or incomplete check, or change to the reviewed tip keeps closure
+on hold. On resume, repeat review and checks if passing results for that
+exact tip are unavailable.
+
+After verification, process tickets in dependency order, then the spec.
+For each, read `gh issue view <n> --json state,comments`. Skip closed
+issues. Follow [Common operations](#common-operations) and include the
+resolution, verified SHA and a stable marker such as
+`<!-- resolved:spec-40:issue-41 -->` in the comment. If the marker
+already exists, retry only the close. Re-read state and comments after
+an interrupted operation before retrying.
+
+### Published — report where the work landed
+
+Report the branch and verified SHA separately from issue state. Say
+**local only** if unpublished, **pushed** if the remote branch contains
+the result, or **merged into the default branch** once confirmed there.
+Check current remote refs or the merged PR. Report unknown status if
+remote evidence is unavailable.
+
+### Two-ticket walkthrough
+
+1. In spec #40, #42 depends on #41. Both are open. A commit on
+   `worker-41` leaves #42 blocked. Merge as above and start #42.
+2. Resume with both issues open. Recover #41 from the log, continue
+   the existing #42 worker and merge it. A review finding leaves both
+   open with zero resolution comments. A failed check after the fix does too.
+3. After review and checks pass, comment on #41 and interrupt before
+   closing. Resume at the verified tip. Close #41 using its existing
+   comment, then comment and close #42 and the spec. A subsequent resume
+   starts no workers and posts no comments.
 
 ## Wayfinder
 

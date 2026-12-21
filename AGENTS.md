@@ -18,7 +18,8 @@ starter kit, not a product application.
 
 ### Issue tracker
 
-Track issues and specs in GitHub Issues. See `docs/agents/issue-tracker.md`.
+Track issues and specs in GitHub Issues. Read `docs/agents/issue-tracker.md`
+before starting or resuming a spec build, checking blockers or closing issues.
 
 ### Triage labels
 
