@@ -4,6 +4,8 @@
   "private": true,
   "scripts": {
     "dev": "pnpm infra:up && turbo run dev --filter=@acme/web... --filter=@acme/server...",
+    "dev:mobile": "pnpm --filter @acme/mobile dev",
+    "dev:all": "pnpm dev --filter=@acme/mobile...",
     "build": "turbo run build",
     "check": "pnpm format:check && pnpm run clean && turbo run lint typecheck test build && pnpm test:integration && pnpm test:e2e",
     "test": "turbo run test",

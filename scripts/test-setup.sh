@@ -1,7 +1,7 @@
 #!/bin/sh
 set -eu
 
-if [ -e .env ] || [ -e apps/server/.env ] || [ -e apps/web/.env ]; then
+if [ -e .env ] || [ -e apps/server/.env ] || [ -e apps/web/.env ] || [ -e apps/mobile/.env ]; then
   echo 'Use an installed, clean checkout to test setup.' >&2
   exit 1
 fi
@@ -9,12 +9,14 @@ fi
 pnpm run setup
 test -s .env
 test -s apps/web/.env
+if [ -f apps/mobile/.env.example ]; then test -s apps/mobile/.env; fi
 grep -Eq '^BETTER_AUTH_SECRET=.{32,}$' apps/server/.env
 docker compose exec -T postgres pg_isready -U starter
 curl -fsS http://127.0.0.1:8025/readyz
 
 # The second run preserves custom settings, the generated secret, and saved data.
-echo '# keep this setting' >> apps/server/.env
+sed "s|127.0.0.1:3000|127.0.0.1:3100|" apps/web/.env > apps/web/.env.temporary
+mv apps/web/.env.temporary apps/web/.env
 before=$(cksum .env apps/server/.env apps/web/.env)
 sql() {
   docker compose exec -T postgres psql -U starter -At -v ON_ERROR_STOP=1 -c "$1"
@@ -24,6 +26,7 @@ pnpm run setup
 test "$before" = "$(cksum .env apps/server/.env apps/web/.env)"
 test "$(sql 'select value from setup_probe')" = saved
 sql 'drop table setup_probe'
+cp apps/web/.env.example apps/web/.env
 
 sh scripts/test-settings.sh
 

@@ -9,6 +9,7 @@ packages/*/node_modules
 tooling/*/node_modules
 
 apps/web/dist
+apps/mobile/distnapps/mobile/.exponapps/web/test-resultsnapps/web/playwright-report
 apps/server/dist
 packages/*/dist
 
