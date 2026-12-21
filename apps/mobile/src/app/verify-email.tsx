@@ -60,15 +60,9 @@ function Resend({ invalid }: { invalid: boolean }) {
           Could not request a new link. Check your connection and try again.
         </Alert>
       )}
-      <form.Subscribe selector={(state) => state.isSubmitting}>
-        {(pending) => (
-          <Button
-            title={pending ? 'Sending…' : 'Resend email'}
-            disabled={pending}
-            onPress={() => void form.handleSubmit()}
-          />
-        )}
-      </form.Subscribe>
+      <form.AppForm>
+        <form.Submit label="Resend email" pendingLabel="Sending…" />
+      </form.AppForm>
     </Screen>
   );
 }

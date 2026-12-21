@@ -71,13 +71,9 @@ export function SignIn() {
             )}
           </p>
         )}
-        <form.Subscribe selector={(state) => state.isSubmitting}>
-          {(pending) => (
-            <button className="primary" type="submit" disabled={pending}>
-              {pending ? 'Signing in…' : 'Sign in'}
-            </button>
-          )}
-        </form.Subscribe>
+        <form.AppForm>
+          <form.Submit label="Sign in" pendingLabel="Signing in…" />
+        </form.AppForm>
       </form>
       <SocialSignIn />
       <div className="mt-5 flex flex-wrap justify-between gap-3">

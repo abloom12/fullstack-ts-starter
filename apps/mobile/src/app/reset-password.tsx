@@ -81,15 +81,9 @@ function PasswordForm({ token }: { token: string }) {
       {status === 'failed' && (
         <Alert>Could not save your password. Please try again.</Alert>
       )}
-      <form.Subscribe selector={(state) => state.isSubmitting}>
-        {(pending) => (
-          <Button
-            title={pending ? 'Saving…' : 'Save new password'}
-            disabled={pending}
-            onPress={() => void form.handleSubmit()}
-          />
-        )}
-      </form.Subscribe>
+      <form.AppForm>
+        <form.Submit label="Save new password" pendingLabel="Saving…" />
+      </form.AppForm>
     </Screen>
   );
 }

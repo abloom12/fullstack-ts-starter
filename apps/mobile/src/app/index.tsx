@@ -1,18 +1,17 @@
 import { signInSchema } from '@acme/core/domain';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { router, useTheme } from 'expo-router';
-import { useEffect, useState } from 'react';
-import { AccessibilityInfo, Button, Platform, Text } from 'react-native';
+import { router } from 'expo-router';
+import { useState } from 'react';
+import { Button } from 'react-native';
 
 import { auth } from '../auth';
-import { Alert, Screen, useAppForm } from '../form';
+import { Alert, Screen, Status, useAppForm } from '../form';
 import { sessionOptions } from '../session';
 import { SocialSignIn } from '../social';
 import { useTRPC } from '../trpc';
 
-function Status() {
+function SignInOptions() {
   const trpc = useTRPC();
-  const { colors } = useTheme();
   const status = useQuery(
     trpc.status.queryOptions(undefined, { retry: false }),
   );
@@ -20,21 +19,10 @@ function Status() {
     ? 'Could not connect to the API. Check your connection and try again.'
     : (status.data?.message ?? 'Connecting to the API…');
 
-  useEffect(() => {
-    if (Platform.OS === 'ios')
-      AccessibilityInfo.announceForAccessibility(message);
-  }, [message]);
-
   return (
     <>
       <SocialSignIn providers={status.data?.providers ?? []} />
-      <Text
-        style={{ color: colors.text }}
-        accessibilityRole={status.isError ? 'alert' : 'text'}
-        accessibilityLiveRegion="polite"
-      >
-        {message}
-      </Text>
+      <Status error={status.isError}>{message}</Status>
       {status.isError && (
         <Button title="Retry" onPress={() => void status.refetch()} />
       )}
@@ -101,21 +89,15 @@ export default function SignIn() {
           onPress={() => router.push('/verify-email')}
         />
       )}
-      <form.Subscribe selector={(state) => state.isSubmitting}>
-        {(pending) => (
-          <Button
-            title={pending ? 'Signing in…' : 'Sign in'}
-            disabled={pending}
-            onPress={() => void form.handleSubmit()}
-          />
-        )}
-      </form.Subscribe>
+      <form.AppForm>
+        <form.Submit label="Sign in" pendingLabel="Signing in…" />
+      </form.AppForm>
       <Button
         title="Forgot password?"
         onPress={() => router.push('/forgot-password')}
       />
       <Button title="Register" onPress={() => router.push('/register')} />
-      <Status />
+      <SignInOptions />
     </Screen>
   );
 }

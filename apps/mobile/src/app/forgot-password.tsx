@@ -53,15 +53,9 @@ export default function ForgotPassword() {
       {status === 'failed' && (
         <Alert>Could not send a link. Please try again.</Alert>
       )}
-      <form.Subscribe selector={(state) => state.isSubmitting}>
-        {(pending) => (
-          <Button
-            title={pending ? 'Sending…' : 'Send reset link'}
-            disabled={pending}
-            onPress={() => void form.handleSubmit()}
-          />
-        )}
-      </form.Subscribe>
+      <form.AppForm>
+        <form.Submit label="Send reset link" pendingLabel="Sending…" />
+      </form.AppForm>
     </Screen>
   );
 }

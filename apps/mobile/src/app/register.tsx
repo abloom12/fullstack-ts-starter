@@ -1,6 +1,5 @@
 import { registrationSchema } from '@acme/core/domain';
 import { useState } from 'react';
-import { Button } from 'react-native';
 
 import { auth, verificationCallback } from '../auth';
 import { Alert, Screen, useAppForm } from '../form';
@@ -65,15 +64,9 @@ export default function Register() {
           Could not create your account. Check your connection and try again.
         </Alert>
       )}
-      <form.Subscribe selector={(state) => state.isSubmitting}>
-        {(pending) => (
-          <Button
-            title={pending ? 'Creating account…' : 'Create account'}
-            disabled={pending}
-            onPress={() => void form.handleSubmit()}
-          />
-        )}
-      </form.Subscribe>
+      <form.AppForm>
+        <form.Submit label="Create account" pendingLabel="Creating account…" />
+      </form.AppForm>
     </Screen>
   );
 }

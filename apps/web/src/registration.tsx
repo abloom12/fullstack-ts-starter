@@ -80,13 +80,12 @@ export function Registration() {
         {failed && (
           <p role="alert">Could not create your account. Please try again.</p>
         )}
-        <form.Subscribe selector={(state) => state.isSubmitting}>
-          {(pending) => (
-            <button className="primary" disabled={pending} type="submit">
-              {pending ? 'Creating account…' : 'Create account'}
-            </button>
-          )}
-        </form.Subscribe>
+        <form.AppForm>
+          <form.Submit
+            label="Create account"
+            pendingLabel="Creating account…"
+          />
+        </form.AppForm>
       </form>
       <p className="mt-5">
         Already registered? <a href="/sign-in">Sign in</a>
@@ -154,13 +153,9 @@ export function Verification() {
         {failed && (
           <p role="alert">Could not request a new link. Please try again.</p>
         )}
-        <form.Subscribe selector={(state) => state.isSubmitting}>
-          {(pending) => (
-            <button className="primary" disabled={pending} type="submit">
-              {pending ? 'Sending…' : 'Resend email'}
-            </button>
-          )}
-        </form.Subscribe>
+        <form.AppForm>
+          <form.Submit label="Resend email" pendingLabel="Sending…" />
+        </form.AppForm>
       </form>
     </>
   );

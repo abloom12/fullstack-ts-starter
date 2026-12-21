@@ -1,7 +1,27 @@
 import { createFormHook, createFormHookContexts } from '@tanstack/react-form';
 import { useId } from 'react';
 
-const { fieldContext, formContext, useFieldContext } = createFormHookContexts();
+function Submit({
+  label,
+  pendingLabel,
+}: {
+  label: string;
+  pendingLabel: string;
+}) {
+  const form = useFormContext();
+  return (
+    <form.Subscribe selector={(state) => state.isSubmitting}>
+      {(pending) => (
+        <button className="primary" type="submit" disabled={pending}>
+          {pending ? pendingLabel : label}
+        </button>
+      )}
+    </form.Subscribe>
+  );
+}
+
+const { fieldContext, formContext, useFieldContext, useFormContext } =
+  createFormHookContexts();
 
 interface TextFieldProps {
   label: string;
@@ -51,5 +71,5 @@ export const { useAppForm } = createFormHook({
   fieldContext,
   formContext,
   fieldComponents: { TextField },
-  formComponents: {},
+  formComponents: { Submit },
 });

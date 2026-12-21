@@ -1,17 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { router, useTheme } from 'expo-router';
-import { useEffect } from 'react';
-import {
-  AccessibilityInfo,
-  Button,
-  Platform,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import { Button, StyleSheet, Text, View } from 'react-native';
 
 import { auth } from '../auth';
-import { Alert, Screen } from '../form';
+import { Alert, Screen, Status } from '../form';
 import { sessionOptions, endSession } from '../session';
 
 export default function Sessions() {
@@ -47,18 +39,9 @@ export default function Sessions() {
       : revoke.isSuccess
         ? 'Session revoked.'
         : null;
-  useEffect(() => {
-    if (message && Platform.OS === 'ios')
-      AccessibilityInfo.announceForAccessibility(message);
-  }, [message]);
-
   return (
     <Screen title="Active sessions">
-      {message && (
-        <Text accessibilityLiveRegion="polite" style={{ color: colors.text }}>
-          {message}
-        </Text>
-      )}
+      {message && <Status>{message}</Status>}
       {sessions.isError &&
         ('code' in sessions.error &&
         sessions.error.code === 'SESSION_NOT_FRESH' ? (

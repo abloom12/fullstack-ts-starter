@@ -91,13 +91,9 @@ function RequestReset({ invalid }: { invalid: boolean }) {
         {status === 'failed' && (
           <p role="alert">Could not send a link. Please try again.</p>
         )}
-        <form.Subscribe selector={(state) => state.isSubmitting}>
-          {(pending) => (
-            <button className="primary" disabled={pending} type="submit">
-              {pending ? 'Sending…' : 'Send reset link'}
-            </button>
-          )}
-        </form.Subscribe>
+        <form.AppForm>
+          <form.Submit label="Send reset link" pendingLabel="Sending…" />
+        </form.AppForm>
       </form>
     </>
   );
@@ -159,13 +155,9 @@ function ResetPassword({
         {status === 'failed' && (
           <p role="alert">Could not save your password. Please try again.</p>
         )}
-        <form.Subscribe selector={(state) => state.isSubmitting}>
-          {(pending) => (
-            <button className="primary" disabled={pending} type="submit">
-              {pending ? 'Saving…' : 'Save new password'}
-            </button>
-          )}
-        </form.Subscribe>
+        <form.AppForm>
+          <form.Submit label="Save new password" pendingLabel="Saving…" />
+        </form.AppForm>
       </form>
     </>
   );

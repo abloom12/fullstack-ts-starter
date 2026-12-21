@@ -3,6 +3,7 @@ import { useTheme } from 'expo-router';
 import { type PropsWithChildren, useEffect } from 'react';
 import {
   AccessibilityInfo,
+  Button,
   Platform,
   ScrollView,
   StyleSheet,
@@ -12,7 +13,29 @@ import {
   View,
 } from 'react-native';
 
-const { fieldContext, formContext, useFieldContext } = createFormHookContexts();
+function Submit({
+  label,
+  pendingLabel,
+}: {
+  label: string;
+  pendingLabel: string;
+}) {
+  const form = useFormContext();
+  return (
+    <form.Subscribe selector={(state) => state.isSubmitting}>
+      {(pending) => (
+        <Button
+          title={pending ? pendingLabel : label}
+          disabled={pending}
+          onPress={() => void form.handleSubmit()}
+        />
+      )}
+    </form.Subscribe>
+  );
+}
+
+const { fieldContext, formContext, useFieldContext, useFormContext } =
+  createFormHookContexts();
 
 export function Screen({
   title,
@@ -89,7 +112,7 @@ export const useAppForm = createFormHook({
   fieldContext,
   formContext,
   fieldComponents: { TextField },
-  formComponents: {},
+  formComponents: { Submit },
 }).useAppForm;
 
 const styles = StyleSheet.create({
