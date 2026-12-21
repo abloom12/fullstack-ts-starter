@@ -28,8 +28,10 @@ includes standalone `/implement` tickets and Wayfinder.
 
 For `/implement-spec`, the coordinator owns the integration branch and
 issue closure. Keep the spec and tickets open through final verification.
-Use plain issue references in commits and any requested draft PR to avoid
-automatic closure before verification.
+This guide overrides the closing instructions in `/implement-spec` steps
+3 and 8. Use plain issue references in commits and any requested draft
+PR to avoid automatic closure. Follow the same tracker closure procedure
+with or without a PR.
 
 ### Integrated — schedule dependents
 
@@ -49,8 +51,12 @@ from `git log --first-parent --merges --format='%H %s' spec-40`. Match
 the ticket and spec in the subject and check each recorded SHA with
 `git merge-base --is-ancestor <sha> spec-40`.
 Only exit 0 counts. A worker commit alone, a missing record or a failed
-ancestry check cannot unblock work. Reconcile missing or reverted merges
-with the existing worker before retrying.
+ancestry check cannot unblock work.
+
+A revert preserves ancestry. Before counting a merge, inspect subsequent
+changes with `git log --first-parent -p <sha>..spec-40`. If the work was
+reverted, keep dependents blocked until a later commit restores it.
+Confirm the restoration against the ticket criteria at the current tip.
 
 Skip integrated tickets even when open. Resume existing workers instead
 of dispatching duplicates. Start a new worker on the integration tip when
@@ -62,18 +68,19 @@ is closed.
 Once all tickets are integrated, run `/code-review` from the starting SHA.
 Integrate fixes, review them and run the
 [final checks](../development.md#reproduce-ci-locally) and spec acceptance
-checks on the resulting tip. Record results against its SHA. Any outstanding finding,
-failed or incomplete check, or change to the reviewed tip keeps closure
-on hold. On resume, repeat review and checks if passing results for that
-exact tip are unavailable.
+checks on the resulting tip. Record results against its SHA. Any outstanding
+finding, failed or incomplete check, or change to the reviewed tip keeps
+closure on hold. On resume, repeat review and checks if passing results
+for that exact tip are unavailable.
 
 After verification, process tickets in dependency order, then the spec.
 For each, read `gh issue view <n> --json state,comments`. Skip closed
 issues. Follow [Common operations](#common-operations) and include the
 resolution, verified SHA and a stable marker such as
-`<!-- resolved:spec-40:issue-41 -->` in the comment. If the marker
-already exists, retry only the close. Re-read state and comments after
-an interrupted operation before retrying.
+`<!-- resolved:spec-40:issue-41 -->` in the comment. After an interruption,
+re-read state and comments. If the marker exists, update that comment in
+place if the verified SHA or resolution changed, then retry the close
+without posting another comment.
 
 ### Published — report where the work landed
 
