@@ -39,7 +39,15 @@ test('a user can inspect and revoke only their other device', async ({
   for (const secret of [token, (await login.json()).token]) {
     await expect(page.locator('body')).not.toContainText(secret);
   }
-  await page.getByRole('button', { name: /Revoke session/ }).click();
+  const revoke = page.getByRole('button', { name: /Revoke session/ });
+  await revoke.click();
+  const dialog = page.getByRole('alertdialog', { name: 'Revoke session?' });
+  await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(revoke).toBeFocused();
+  expect((await other.request.get(viewer)).status()).toBe(200);
+  await revoke.click();
+  await dialog.getByRole('button', { name: 'Revoke' }).click();
   await expect(page.getByText('Session revoked.')).toBeVisible();
   await expect(page.getByRole('listitem')).toHaveCount(1);
   await expect(page.getByText('Current session')).toBeVisible();
@@ -80,6 +88,7 @@ test('session management reports outages and detects a revoked local session', a
     { times: 1 },
   );
   await revoke.click();
+  await page.getByRole('button', { name: 'Revoke', exact: true }).click();
   await expect(page.getByRole('alert')).toContainText('revoke session');
   await page.route('**/api/auth/revoke-session', async (route) => {
     const result = await page.request.post('/api/auth/sign-out', {
@@ -90,6 +99,7 @@ test('session management reports outages and detects a revoked local session', a
     await route.continue();
   });
   await revoke.click();
+  await page.getByRole('button', { name: 'Revoke', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
 });
 

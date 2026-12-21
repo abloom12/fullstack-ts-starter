@@ -1,3 +1,4 @@
+import * as AlertDialog from '@radix-ui/react-alert-dialog';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { endSession } from './app';
@@ -59,15 +60,12 @@ export function Sessions() {
                 <p>{device}</p>
                 <p className="text-sm">Signed in {time}</p>
                 {id !== current && (
-                  <button
-                    type="button"
-                    className="w-fit py-2"
-                    aria-label={`Revoke session for ${device} signed in ${time}`}
-                    disabled={revoke.isPending}
-                    onClick={() => revoke.mutate(token)}
-                  >
-                    Revoke session
-                  </button>
+                  <RevokeSession
+                    device={device}
+                    time={time}
+                    pending={revoke.isPending}
+                    onConfirm={() => revoke.mutate(token)}
+                  />
                 )}
               </li>
             );
@@ -79,5 +77,46 @@ export function Sessions() {
         Back to home
       </a>
     </>
+  );
+}
+
+function RevokeSession({
+  device,
+  time,
+  pending,
+  onConfirm,
+}: {
+  device: string;
+  time: string;
+  pending: boolean;
+  onConfirm: () => void;
+}) {
+  return (
+    <AlertDialog.Root>
+      <AlertDialog.Trigger
+        className="w-fit py-2"
+        aria-label={`Revoke session for ${device} signed in ${time}`}
+        disabled={pending}
+      >
+        Revoke session
+      </AlertDialog.Trigger>
+      <AlertDialog.Portal>
+        <AlertDialog.Overlay className="fixed inset-0 bg-black/50" />
+        <AlertDialog.Content className="fixed top-1/2 left-1/2 max-h-[90dvh] w-[90%] max-w-sm -translate-x-1/2 -translate-y-1/2 overflow-auto rounded-2xl bg-[var(--surface)] p-6 wrap-anywhere shadow-lg">
+          <AlertDialog.Title className="mb-2 text-xl font-semibold">
+            Revoke session?
+          </AlertDialog.Title>
+          <AlertDialog.Description>
+            This signs out {device} (signed in {time}).
+          </AlertDialog.Description>
+          <div className="mt-4 flex flex-wrap justify-end gap-6">
+            <AlertDialog.Cancel>Cancel</AlertDialog.Cancel>
+            <AlertDialog.Action className="primary" onClick={onConfirm}>
+              Revoke
+            </AlertDialog.Action>
+          </div>
+        </AlertDialog.Content>
+      </AlertDialog.Portal>
+    </AlertDialog.Root>
   );
 }
