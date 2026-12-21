@@ -1,0 +1,102 @@
+import { createFormHook, createFormHookContexts } from '@tanstack/react-form';
+import { useTheme } from 'expo-router';
+import { type PropsWithChildren, useEffect } from 'react';
+import {
+  AccessibilityInfo,
+  Platform,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  type TextInputProps,
+  View,
+} from 'react-native';
+
+const { fieldContext, formContext, useFieldContext } = createFormHookContexts();
+
+export function Screen({
+  title,
+  children,
+}: PropsWithChildren<{ title: string }>) {
+  const { colors } = useTheme();
+  return (
+    <ScrollView
+      automaticallyAdjustKeyboardInsets
+      keyboardShouldPersistTaps="handled"
+      contentContainerStyle={styles.page}
+    >
+      <Text
+        accessibilityRole="header"
+        style={[styles.title, { color: colors.text }]}
+      >
+        {title}
+      </Text>
+      {children}
+    </ScrollView>
+  );
+}
+
+export function Alert({ children }: { children: string }) {
+  const { dark } = useTheme();
+  useEffect(() => {
+    if (Platform.OS === 'ios')
+      AccessibilityInfo.announceForAccessibility(children);
+  }, [children]);
+  return (
+    <Text
+      accessibilityRole="alert"
+      accessibilityLiveRegion="polite"
+      style={{ color: dark ? '#ffacab' : '#a02020' }}
+    >
+      {children}
+    </Text>
+  );
+}
+
+function TextField({ label, ...props }: TextInputProps & { label: string }) {
+  const { colors } = useTheme();
+  const field = useFieldContext<string>();
+  const error = field.state.meta.errors[0]?.message;
+  return (
+    <View style={styles.field}>
+      <Text style={{ color: colors.text }}>{label}</Text>
+      <TextInput
+        style={[styles.input, { color: colors.text, borderColor: colors.text }]}
+        accessibilityLabel={label}
+        autoCapitalize="none"
+        autoCorrect={false}
+        value={field.state.value}
+        onBlur={field.handleBlur}
+        onChangeText={field.handleChange}
+        {...props}
+      />
+      {error && <Alert>{error}</Alert>}
+    </View>
+  );
+}
+
+export const useAppForm = createFormHook({
+  fieldContext,
+  formContext,
+  fieldComponents: { TextField },
+  formComponents: {},
+}).useAppForm;
+
+const styles = StyleSheet.create({
+  page: {
+    width: '100%',
+    maxWidth: 520,
+    alignSelf: 'center',
+    padding: 24,
+    gap: 20,
+  },
+  title: { fontWeight: '700', fontSize: 26 },
+  field: { gap: 8 },
+  input: {
+    borderWidth: 1,
+    borderRadius: 8,
+    minHeight: 48,
+    padding: 12,
+    fontSize: 16,
+  },
+});

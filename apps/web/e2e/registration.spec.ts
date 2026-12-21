@@ -85,3 +85,36 @@ test('invalid input and server failures leave the form usable', async ({
   await expect(page.getByLabel('Name')).toHaveValue('Alex');
   await expect(submit).toBeEnabled();
 });
+
+test('mobile verification returns to the app and unlocks the same browser account', async ({
+  request,
+}) => {
+  const api = 'http://127.0.0.1:' + (process.env.E2E_SERVER_PORT ?? 4174);
+  const email = `mobile-${crypto.randomUUID()}@example.com`;
+  const credentials = { email, password: 'test-passphrase' };
+  const callbackURL = 'acme://verify-email?verified=1';
+  const registration = await request.post(api + '/api/auth/sign-up/email', {
+    headers: { 'expo-origin': 'acme://' },
+    data: { ...credentials, name: 'Alex', callbackURL },
+  });
+  expect(registration.status()).toBe(200);
+  const { user } = await registration.json();
+  const link = new URL(await verificationLink(request, email));
+  expect(link.origin).toBe(api);
+  const follow = async () => {
+    const response = await request.get(link.href, { maxRedirects: 0 });
+    expect(response.status()).toBe(302);
+    return response.headers().location;
+  };
+  expect(await follow()).toBe(callbackURL);
+  const session = await request.post('/api/auth/sign-in/email', {
+    data: credentials,
+  });
+  expect((await session.json()).user).toMatchObject({
+    id: user.id,
+    email,
+    emailVerified: true,
+  });
+  link.searchParams.set('token', 'damaged');
+  expect(await follow()).toBe(callbackURL + '&error=INVALID_TOKEN');
+});

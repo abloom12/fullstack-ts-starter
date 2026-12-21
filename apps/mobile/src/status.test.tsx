@@ -35,7 +35,7 @@ test('a visitor can retry after losing their connection', async () => {
   expect(await screen.findByRole('alert')).toHaveTextContent(
     /could not connect/i,
   );
-  await fireEvent.press(screen.getByRole('button', { name: 'Retry' }));
+  await fireEvent.press(screen.getByRole('button', { name: /^Retry$/i }));
   expect(await screen.findByText('Connected to the API')).toBeVisible();
 });
 
