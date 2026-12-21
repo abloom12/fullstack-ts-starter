@@ -8,7 +8,15 @@ import { createTRPCClient, httpLink } from '@trpc/client';
 import { createTRPCContext } from '@trpc/tanstack-react-query';
 import { type ReactNode, useState } from 'react';
 
-const { TRPCProvider, useTRPC } = createTRPCContext<AppRouter>();
+export const { TRPCProvider, useTRPC } = createTRPCContext<AppRouter>();
+
+export function endSession(
+  client: QueryClient,
+  reason: 'expired' | 'signed-out',
+) {
+  client.clear();
+  window.location.replace('/sign-in?reason=' + reason);
+}
 
 function Status() {
   const trpc = useTRPC();
@@ -34,7 +42,19 @@ export function App({ children }: { children?: ReactNode }) {
   const [queryClient] = useState(() => new QueryClient());
   const [trpcClient] = useState(() =>
     createTRPCClient<AppRouter>({
-      links: [httpLink({ url: '/api/trpc' })],
+      links: [
+        httpLink({
+          url: '/api/trpc',
+          async fetch(input, init) {
+            const response = await fetch(input, {
+              ...init,
+              signal: init?.signal ?? null,
+            });
+            if (response.status === 401) endSession(queryClient, 'expired');
+            return response;
+          },
+        }),
+      ],
     }),
   );
   return (

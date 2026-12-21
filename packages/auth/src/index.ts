@@ -68,6 +68,15 @@ export function createAuth({
   });
   return {
     handler: auth.handler,
+    readViewer: async (headers: Headers) => {
+      const session = await auth.api.getSession({
+        headers,
+        query: { disableRefresh: true, disableCookieCache: true },
+      });
+      if (!session) return null;
+      const { id, email, name } = session.user;
+      return { id, email, name };
+    },
     async drain() {
       await Promise.allSettled(pending);
     },

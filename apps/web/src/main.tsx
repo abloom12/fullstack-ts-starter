@@ -29,8 +29,29 @@ const verification = createRoute({
   path: '/verify-email',
   component: lazyRouteComponent(loadRegistration, 'Verification'),
 });
+const loadSession = () => import('./session');
+const signIn = createRoute({
+  getParentRoute: () => root,
+  path: '/sign-in',
+  component: lazyRouteComponent(loadSession, 'SignIn'),
+});
+const authenticated = createRoute({
+  getParentRoute: () => root,
+  id: 'authenticated',
+  component: lazyRouteComponent(loadSession, 'Authenticated'),
+});
+const home = createRoute({
+  getParentRoute: () => authenticated,
+  path: '/home',
+  component: lazyRouteComponent(loadSession, 'Home'),
+});
 const router = createRouter({
-  routeTree: root.addChildren([index, verification]),
+  routeTree: root.addChildren([
+    index,
+    verification,
+    signIn,
+    authenticated.addChildren([home]),
+  ]),
 });
 
 declare module '@tanstack/react-router' {

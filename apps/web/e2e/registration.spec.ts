@@ -1,26 +1,6 @@
-import { expect, test, type APIRequestContext } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 
-async function verificationLink(
-  request: APIRequestContext,
-  email: string,
-  count = 1,
-) {
-  const mailpit = 'http://127.0.0.1:' + (process.env.MAILPIT_UI_PORT ?? '8025');
-  const search = async () => {
-    const response = await request.get(mailpit + '/api/v1/search', {
-      params: { query: 'to:' + email },
-    });
-    const { messages } = await response.json();
-    return messages.length >= count ? (messages[0]?.ID as string) : undefined;
-  };
-  await expect.poll(search).toBeTruthy();
-  const message = await request.get(
-    mailpit + '/api/v1/message/' + (await search()),
-  );
-  const { Text, HTML } = await message.json();
-  expect(HTML).toContain('Verify your email');
-  return Text.match(/https?:\/\/[^\s\]]+/)[0] as string;
-}
+import { verificationLink } from './account';
 
 test('verification unlocks the registered account', async ({
   page,
