@@ -1,13 +1,17 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Stack, DarkTheme, DefaultTheme, ThemeProvider } from 'expo-router';
 import { useState } from 'react';
-import { useColorScheme } from 'react-native';
+import { Button, useColorScheme } from 'react-native';
 
+import { Alert, Screen } from '../form';
+import { useMobileSession, endSession } from '../session';
 import { createClient, TRPCProvider } from '../trpc';
 
 export default function Layout() {
   const [queryClient] = useState(() => new QueryClient());
-  const [trpcClient] = useState(createClient);
+  const [trpcClient] = useState(() =>
+    createClient(() => endSession(queryClient)),
+  );
 
   return (
     <QueryClientProvider client={queryClient}>
@@ -15,9 +19,35 @@ export default function Layout() {
         <ThemeProvider
           value={useColorScheme() === 'dark' ? DarkTheme : DefaultTheme}
         >
-          <Stack screenOptions={{ title: 'Fullstack Starter' }} />
+          <Routes />
         </ThemeProvider>
       </TRPCProvider>
     </QueryClientProvider>
+  );
+}
+
+function Routes() {
+  const session = useMobileSession();
+  if (session.isPending) return <Screen title="Checking session…" />;
+  if (session.isError)
+    return (
+      <Screen title="Connection problem">
+        <Alert>
+          Could not check your session. Check your connection and try again.
+        </Alert>
+        <Button title="Retry" onPress={() => void session.refetch()} />
+      </Screen>
+    );
+  const active = !!session.data && session.data !== 'unconfirmed';
+  return (
+    <Stack screenOptions={{ title: 'Fullstack Starter' }}>
+      <Stack.Protected guard={!active}>
+        <Stack.Screen name="index" />
+        <Stack.Screen name="register" />
+      </Stack.Protected>
+      <Stack.Protected guard={active}>
+        <Stack.Screen name="home" />
+      </Stack.Protected>
+    </Stack>
   );
 }

@@ -1,0 +1,208 @@
+import {
+  act,
+  fireEvent,
+  renderRouter,
+  screen,
+} from 'expo-router/testing-library';
+
+const fetch = jest.spyOn(globalThis, 'fetch');
+const user = { id: '1', email: 'alex@example.com', name: 'Alex' };
+const cookie = 'better-auth.session_token=signed-token';
+
+const mockStore = new Map<string, string>();
+jest.mock('expo-secure-store', () => {
+  return {
+    getItemAsync: async (key: string) => mockStore.get(key) ?? null,
+    setItemAsync: async (key: string, value: string) =>
+      mockStore.set(key, value),
+  };
+});
+
+beforeEach(() => {
+  mockStore.clear();
+  process.env.EXPO_PUBLIC_API_URL = 'https://api.example.com';
+  fetch.mockImplementation(async (...args) => {
+    const request = new Request(...args);
+    const path = new URL(request.url).pathname;
+    const authorized = request.headers.get('cookie') === cookie;
+    if (path === '/api/trpc/status')
+      return Response.json({ result: { data: { message: 'Connected' } } });
+    if (path === '/api/auth/sign-in/email') {
+      const { email, password } = await request.json();
+      if (email !== user.email || password !== 'valid-password')
+        return Response.json(
+          {
+            code: 'INVALID_EMAIL_OR_PASSWORD',
+            message: 'Invalid email or password',
+          },
+          { status: 401 },
+        );
+      return Response.json(
+        { token: 'token', user },
+        { headers: { 'set-cookie': cookie + '; Path=/; HttpOnly' } },
+      );
+    }
+    if (path === '/api/auth/sign-out' && authorized)
+      return Response.json({ success: true });
+    if (path === '/api/auth/get-session')
+      return Response.json(
+        authorized
+          ? {
+              user,
+              session: { id: '1', expiresAt: new Date(Date.now() + 60000) },
+            }
+          : null,
+      );
+    if (path === '/api/trpc/viewer' && authorized)
+      return Response.json({ result: { data: user } });
+    throw new Error('Unexpected request');
+  });
+});
+
+afterAll(() => fetch.mockRestore());
+
+async function press(name: RegExp) {
+  await fireEvent.press(await screen.findByRole('button', { name }));
+}
+
+test('a visitor opening home must sign in and can correct a wrong password', async () => {
+  await renderRouter('./src/app', { initialUrl: '/home' });
+  await fireEvent.changeText(
+    await screen.findByLabelText('Email address'),
+    user.email,
+  );
+  await fireEvent.changeText(screen.getByLabelText('Password'), 'incorrect');
+  await press(/^Sign in$/i);
+  expect(await screen.findByRole('alert')).toHaveTextContent(
+    /incorrect email address or password/i,
+  );
+  await fireEvent.changeText(
+    screen.getByLabelText('Password'),
+    'valid-password',
+  );
+  await press(/^Sign in$/i);
+  expect(await screen.findByText(user.email)).toBeVisible();
+  expect(screen).toHavePathname('/home');
+});
+
+async function signIn() {
+  await renderRouter('./src/app');
+  await fireEvent.changeText(
+    await screen.findByLabelText('Email address'),
+    user.email,
+  );
+  await fireEvent.changeText(
+    screen.getByLabelText('Password'),
+    'valid-password',
+  );
+  await press(/^Sign in$/i);
+  await screen.findByText(user.email);
+}
+
+test('restarting offline hides private data until the saved session is confirmed', async () => {
+  await signIn();
+  await screen.unmount();
+  const reply = Promise.withResolvers<Response>();
+  fetch.mockImplementationOnce(() => reply.promise);
+  await renderRouter('./src/app');
+  expect(screen.queryByText(user.email)).toBeNull();
+  reply.reject(new TypeError('Network request failed'));
+  expect(await screen.findByRole('alert')).toHaveTextContent(
+    /check your session/i,
+  );
+  expect(screen.queryByLabelText('Password')).toBeNull();
+  await press(/^Retry$/i);
+  expect(await screen.findByText(user.email)).toBeVisible();
+});
+
+test('sign-out clears the saved session and blocks returning to home', async () => {
+  await signIn();
+  await press(/^Sign out$/i);
+  expect(await screen.findByLabelText('Password')).toBeVisible();
+  expect(screen.queryByText(user.email)).toBeNull();
+  await screen.unmount();
+  await renderRouter('./src/app', { initialUrl: '/home' });
+  expect(await screen.findByLabelText('Password')).toBeVisible();
+});
+
+test('when offline, sign-out hides private data and warns that server revocation is unconfirmed', async () => {
+  await signIn();
+  fetch.mockRejectedValueOnce(new TypeError('Network request failed'));
+  await press(/^Sign out$/i);
+  expect(await screen.findByRole('alert')).toHaveTextContent(
+    /could not confirm/i,
+  );
+  expect(screen.queryByText(user.email)).toBeNull();
+  expect(screen.getByLabelText('Password')).toBeVisible();
+});
+
+test('a protected API rejection returns the user to sign-in', async () => {
+  await signIn();
+  await screen.unmount();
+  fetch
+    .mockResolvedValueOnce(
+      Response.json({
+        user,
+        session: { id: '1', expiresAt: new Date(Date.now() + 60000) },
+      }),
+    )
+    .mockResolvedValueOnce(
+      Response.json(
+        {
+          error: {
+            message: 'UNAUTHORIZED',
+            code: -32001,
+            data: { code: 'UNAUTHORIZED', httpStatus: 401 },
+          },
+        },
+        { status: 401 },
+      ),
+    );
+  await renderRouter('./src/app');
+  expect(await screen.findByLabelText('Password')).toBeVisible();
+  expect(screen.queryByText(user.email)).toBeNull();
+});
+
+test('expiry removes cached account details before a new sign-in', async () => {
+  jest.useFakeTimers();
+  try {
+    await signIn();
+    await act(async () => {
+      await jest.advanceTimersByTimeAsync(61000);
+    });
+    expect(await screen.findByLabelText('Password')).toBeVisible();
+    expect(screen.queryByText(user.email)).toBeNull();
+    const next = { id: '2', name: 'Sam', email: 'sam@example.com' };
+    const viewer = Promise.withResolvers<Response>();
+    fetch
+      .mockResolvedValueOnce(
+        Response.json(
+          { token: 'token', user: next },
+          { headers: { 'set-cookie': cookie + '; Path=/; HttpOnly' } },
+        ),
+      )
+      .mockResolvedValueOnce(
+        Response.json({
+          user: next,
+          session: { id: '2', expiresAt: new Date(Date.now() + 60000) },
+        }),
+      )
+      .mockImplementationOnce(() => viewer.promise);
+    await fireEvent.changeText(
+      screen.getByLabelText('Email address'),
+      next.email,
+    );
+    await fireEvent.changeText(
+      screen.getByLabelText('Password'),
+      'valid-password',
+    );
+    await press(/^Sign in$/i);
+    expect(await screen.findByText('Loading account…')).toBeVisible();
+    expect(screen.queryByText(user.email)).toBeNull();
+    viewer.resolve(Response.json({ result: { data: next } }));
+    expect(await screen.findByText(next.email)).toBeVisible();
+  } finally {
+    await screen.unmount();
+    jest.useRealTimers();
+  }
+});

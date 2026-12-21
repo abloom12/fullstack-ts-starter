@@ -15,7 +15,7 @@ test('opening the home route shows a loading message and the configured API repl
   });
   await renderRouter('./src/app', { initialUrl: '/' });
   expect(screen).toHavePathname('/');
-  expect(screen.getByText('Connecting to the API…')).toBeVisible();
+  expect(await screen.findByText('Connecting to the API…')).toBeVisible();
   reply.resolve(
     Response.json({ result: { data: { message: 'Hello from the server' } } }),
   );

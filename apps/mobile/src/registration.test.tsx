@@ -34,7 +34,9 @@ test('a visitor can reach registration and correct invalid input', async () => {
     Response.json({ result: { data: { message: 'Connected' } } }),
   );
   await renderRouter('./src/app');
-  await fireEvent.press(screen.getByRole('button', { name: /^Register$/i }));
+  await fireEvent.press(
+    await screen.findByRole('button', { name: /^Register$/i }),
+  );
   expect(screen).toHavePathname('/register');
   await fireEvent.changeText(screen.getByLabelText('Email address'), 'alex');
   await fireEvent.press(
@@ -52,7 +54,7 @@ test('registration can retry offline, prevents duplicate submissions and sends a
     .mockRejectedValueOnce(new TypeError('Network request failed'))
     .mockImplementationOnce(() => reply.promise);
   await renderRouter('./src/app', { initialUrl: '/register' });
-  await fireEvent.changeText(screen.getByLabelText('Name'), ' Alex ');
+  await fireEvent.changeText(await screen.findByLabelText('Name'), ' Alex ');
   await fireEvent.changeText(
     screen.getByLabelText('Email address'),
     'alex@example.com',
@@ -89,6 +91,7 @@ test('registration can retry offline, prevents duplicate submissions and sends a
 
 test('an open app handles the email verification redirect', async () => {
   await renderRouter('./src/app', { initialUrl: '/register' });
+  await screen.findByLabelText('Name');
   await act(() => {
     DeviceEventEmitter.emit('url', { url: 'acme://verify-email?verified=1' });
   });
@@ -103,7 +106,7 @@ test.each(['TOKEN_EXPIRED', 'INVALID_TOKEN'])(
     await renderRouter('./src/app', {
       initialUrl: '/verify-email?verified=1&error=' + error,
     });
-    expect(screen.getByText(/invalid or expired/)).toBeVisible();
+    expect(await screen.findByText(/invalid or expired/)).toBeVisible();
     await fireEvent.changeText(
       screen.getByLabelText('Email address'),
       'alex@example.com',
