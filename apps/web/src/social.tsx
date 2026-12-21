@@ -1,3 +1,4 @@
+import { supportedProviders, type SocialProvider } from '@acme/core/domain';
 import { useMutation, useQuery } from '@tanstack/react-query';
 
 import { useTRPC } from './app';
@@ -9,7 +10,7 @@ export function SocialSignIn() {
     trpc.status.queryOptions(undefined, { retry: false }),
   );
   const signIn = useMutation({
-    mutationFn: async (provider: string) => {
+    mutationFn: async (provider: SocialProvider) => {
       const result = await auth.signIn.social({
         provider,
         callbackURL: '/home',
@@ -27,8 +28,8 @@ export function SocialSignIn() {
           Sign-in did not finish. Please try again or use your password.
         </p>
       )}
-      {(['google', 'github'] as const).map(
-        (provider) =>
+      {supportedProviders.map(
+        ({ id: provider, label }) =>
           status.data?.providers?.includes(provider) && (
             <button
               className="mt-3 w-full rounded-lg border border-[var(--line)] p-3"
@@ -37,7 +38,7 @@ export function SocialSignIn() {
               disabled={signIn.isPending}
               onClick={() => signIn.mutate(provider)}
             >
-              Continue with {provider === 'google' ? 'Google' : 'GitHub'}
+              Continue with {label}
             </button>
           ),
       )}

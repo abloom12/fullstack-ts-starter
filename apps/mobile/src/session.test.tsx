@@ -51,7 +51,9 @@ beforeEach(() => {
     }
     if (path === '/api/trpc/status')
       return Response.json({
-        result: { data: { message: 'Connected', providers: ['google'] } },
+        result: {
+          data: { message: 'Connected', providers: ['google', 'future'] },
+        },
       });
     if (path === '/api/auth/sign-in/email') {
       const { email, password } = await request.json();
@@ -341,7 +343,7 @@ test('social sign-in can recover from dismissal and denied consent before reachi
   const google = /^Continue with Google$/i;
   await press(google);
   expect(await screen.findByRole('alert')).toHaveTextContent(/try again/i);
-  expect(screen.queryByRole('button', { name: /github/i })).toBeNull();
+  expect(screen.queryByRole('button', { name: /github|future/i })).toBeNull();
   await press(google);
   expect(await screen.findByRole('alert')).toHaveTextContent(/try again/i);
   expect(screen.getByLabelText('Password')).toBeVisible();

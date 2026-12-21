@@ -4,6 +4,12 @@ import { profileUpdateSchema } from './profile.ts';
 
 export * from './profile.ts';
 
+export const supportedProviders = [
+  { id: 'google', label: 'Google' },
+  { id: 'github', label: 'GitHub' },
+] as const;
+export type SocialProvider = (typeof supportedProviders)[number]['id'];
+
 export const minPasswordLength = 8;
 export const maxPasswordLength = 128;
 export const emailSchema = z

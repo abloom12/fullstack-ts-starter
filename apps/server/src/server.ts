@@ -1,5 +1,6 @@
 import { appRouter, type Viewer, type Services } from '@acme/api';
 import { mobileOrigin } from '@acme/auth';
+import type { SocialProvider } from '@acme/core/domain';
 import helmet from '@fastify/helmet';
 import rateLimit from '@fastify/rate-limit';
 import {
@@ -17,7 +18,7 @@ export function createServer(
   checkDatabase: () => Promise<unknown>,
   auth?: {
     origin: string;
-    providers?: string[];
+    providers?: SocialProvider[];
     services: Services;
     readViewer: (headers: Headers) => Promise<Viewer | null>;
     handler: (request: Request) => Promise<Response>;

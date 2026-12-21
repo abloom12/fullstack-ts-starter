@@ -1,3 +1,4 @@
+import { supportedProviders, type SocialProvider } from '@acme/core/domain';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Button } from 'react-native';
 
@@ -9,7 +10,7 @@ import { sessionOptions } from './session';
 export function SocialSignIn({ providers }: { providers: string[] }) {
   const client = useQueryClient();
   const signIn = useMutation({
-    mutationFn: async (provider: string) => {
+    mutationFn: async (provider: SocialProvider) => {
       // The browser returns to the same app link on success and denial.
       // Only the existing session guard can open home.
       const callbackURL = scheme + '://';
@@ -29,18 +30,14 @@ export function SocialSignIn({ providers }: { providers: string[] }) {
           Sign-in did not finish. Please try again or use your password.
         </Alert>
       )}
-      {(['google', 'github'] as const).map(
-        (provider) =>
+      {supportedProviders.map(
+        ({ id: provider, label }) =>
           providers.includes(provider) && (
             <Button
               key={provider}
               disabled={signIn.isPending}
               onPress={() => signIn.mutate(provider)}
-              title={
-                provider === 'google'
-                  ? 'Continue with Google'
-                  : 'Continue with GitHub'
-              }
+              title={'Continue with ' + label}
             />
           ),
       )}

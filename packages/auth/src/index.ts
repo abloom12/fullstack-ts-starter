@@ -2,6 +2,8 @@ import {
   minPasswordLength,
   maxPasswordLength,
   registrationSchema,
+  supportedProviders,
+  type SocialProvider,
 } from '@acme/core';
 import { authSchema, type createDatabase } from '@acme/db';
 import { expo } from '@better-auth/expo';
@@ -19,7 +21,7 @@ interface AuthOptions {
   baseURL: string;
   mobileAPI?: string | undefined;
   socialProviders?: Partial<
-    Record<'google' | 'github', { clientId: string; clientSecret: string }>
+    Record<SocialProvider, { clientId: string; clientSecret: string }>
   >;
   testMode?: boolean;
   onBackgroundError?: (requestId?: string | null) => void;
@@ -116,7 +118,9 @@ export function createAuth({
     },
   });
   return {
-    providers: Object.keys(socialProviders),
+    providers: supportedProviders
+      .filter(({ id }) => socialProviders[id])
+      .map(({ id }) => id),
     handler: auth.handler,
     readViewer: async (headers: Headers) => {
       const session = await auth.api.getSession({
@@ -129,7 +133,7 @@ export function createAuth({
       const { id, email, name } = session.user;
       return { id, email, name };
     },
-    async drain() {
+    drain: async () => {
       await Promise.allSettled(pending);
     },
   };

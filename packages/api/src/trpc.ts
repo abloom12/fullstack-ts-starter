@@ -1,4 +1,8 @@
-import { DomainError, type createProfileService } from '@acme/core';
+import {
+  DomainError,
+  type createProfileService,
+  type SocialProvider,
+} from '@acme/core';
 import { initTRPC, TRPCError } from '@trpc/server';
 
 export interface Viewer {
@@ -13,7 +17,7 @@ export interface Services {
 
 const t = initTRPC
   .context<{
-    providers?: string[] | undefined;
+    providers?: SocialProvider[] | undefined;
     services?: Services | undefined;
     readViewer: () => Promise<Viewer | null>;
   }>()

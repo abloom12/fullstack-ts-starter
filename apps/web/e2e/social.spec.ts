@@ -35,12 +35,12 @@ test('sign-in hides unavailable providers and accepts older status responses', a
     0,
   );
   await expect(page.getByLabel('Password')).toBeVisible();
-  status.providers = ['google'];
+  status.providers = ['google', 'future'];
   await page.reload();
   await expect(
     page.getByRole('button', { name: 'Continue with Google' }),
   ).toBeVisible();
-  await expect(
-    page.getByRole('button', { name: 'Continue with GitHub' }),
-  ).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /Continue with/ })).toHaveCount(
+    1,
+  );
 });
