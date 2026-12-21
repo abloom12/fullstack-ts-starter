@@ -6,6 +6,7 @@ import { useState, useEffect } from 'react';
 import { useTRPC, endSession } from './app';
 import { auth } from './auth';
 import { useAppForm } from './form';
+import { SocialSignIn } from './social';
 
 export function SignIn() {
   const [error, setError] = useState('');
@@ -78,9 +79,11 @@ export function SignIn() {
           )}
         </form.Subscribe>
       </form>
-      <a href="/" className="mt-5 inline-block">
-        Create an account
-      </a>
+      <SocialSignIn />
+      <div className="mt-5 flex flex-wrap justify-between gap-3">
+        <a href="/forgot-password">Forgot password?</a>
+        <a href="/">Create an account</a>
+      </div>
     </>
   );
 }

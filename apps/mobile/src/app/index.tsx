@@ -7,6 +7,7 @@ import { AccessibilityInfo, Button, Platform, Text } from 'react-native';
 import { auth } from '../auth';
 import { Alert, Screen, useAppForm } from '../form';
 import { sessionOptions } from '../session';
+import { SocialSignIn } from '../social';
 import { useTRPC } from '../trpc';
 
 function Status() {
@@ -26,6 +27,7 @@ function Status() {
 
   return (
     <>
+      <SocialSignIn providers={status.data?.providers ?? []} />
       <Text
         style={{ color: colors.text }}
         accessibilityRole={status.isError ? 'alert' : 'text'}
@@ -108,6 +110,10 @@ export default function SignIn() {
           />
         )}
       </form.Subscribe>
+      <Button
+        title="Forgot password?"
+        onPress={() => router.push('/forgot-password')}
+      />
       <Button title="Register" onPress={() => router.push('/register')} />
       <Status />
     </Screen>

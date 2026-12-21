@@ -6,6 +6,8 @@ import { apiOrigin, scheme } from './env';
 
 export const auth = createAuthClient({
   baseURL: apiOrigin(),
+  // Keep the allowlisted origin stable even when Expo adds a development host.
+  fetchOptions: { headers: { origin: scheme + '://' } },
   plugins: [
     expoClient({
       scheme,

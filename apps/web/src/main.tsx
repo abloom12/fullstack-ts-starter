@@ -35,6 +35,17 @@ const signIn = createRoute({
   path: '/sign-in',
   component: lazyRouteComponent(loadSession, 'SignIn'),
 });
+const recovery = lazyRouteComponent(() => import('./recovery'), 'Recovery');
+const forgotPassword = createRoute({
+  getParentRoute: () => root,
+  path: '/forgot-password',
+  component: recovery,
+});
+const resetPassword = createRoute({
+  getParentRoute: () => root,
+  path: '/reset-password',
+  component: recovery,
+});
 const authenticated = createRoute({
   getParentRoute: () => root,
   id: 'authenticated',
@@ -60,6 +71,8 @@ const router = createRouter({
     index,
     verification,
     signIn,
+    forgotPassword,
+    resetPassword,
     authenticated.addChildren([home, profile, sessions]),
   ]),
 });

@@ -4,7 +4,7 @@ import { expo } from '@better-auth/expo';
 import { betterAuth } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 
-import { verificationMessage } from './email.tsx';
+import { accountMessage } from './email.tsx';
 
 export const mobileOrigin = 'acme://';
 
@@ -13,10 +13,13 @@ interface AuthOptions {
   secret: string;
   baseURL: string;
   mobileAPI?: string | undefined;
+  socialProviders?: Partial<
+    Record<'google' | 'github', { clientId: string; clientSecret: string }>
+  >;
   testMode?: boolean;
   onBackgroundError?: () => void;
   sendMail: (
-    message: Awaited<ReturnType<typeof verificationMessage>>,
+    message: Awaited<ReturnType<typeof accountMessage>>,
   ) => Promise<unknown>;
 }
 
@@ -25,12 +28,26 @@ export function createAuth({
   secret,
   baseURL,
   mobileAPI,
+  socialProviders = {},
   sendMail,
   testMode = false,
   onBackgroundError,
 }: AuthOptions) {
   const pending = new Set<Promise<unknown>>();
+  function sendLink(kind: 'verify' | 'reset') {
+    return async ({ user, url }: { user: { email: string }; url: string }) => {
+      const link = new URL(url);
+      const callback = link.searchParams.get('callbackURL');
+      const destination =
+        mobileAPI && callback?.startsWith(mobileOrigin)
+          ? mobileAPI + link.pathname + link.search
+          : url;
+      await sendMail(await accountMessage(kind, user.email, destination));
+    };
+  }
   const auth = betterAuth({
+    socialProviders,
+    onAPIError: { errorURL: baseURL + '/sign-in' },
     secret,
     baseURL,
     // Keep profile edits on the validated tRPC route.
@@ -65,21 +82,16 @@ export function createAuth({
       requireEmailVerification: true,
       minPasswordLength,
       maxPasswordLength,
+      sendResetPassword: sendLink('reset'),
+      revokeSessionsOnPasswordReset: true,
     },
     emailVerification: {
       sendOnSignUp: true,
-      async sendVerificationEmail({ user, url }) {
-        const link = new URL(url);
-        const callback = link.searchParams.get('callbackURL');
-        const destination =
-          mobileAPI && callback?.startsWith(mobileOrigin)
-            ? mobileAPI + link.pathname + link.search
-            : url;
-        await sendMail(await verificationMessage(user.email, destination));
-      },
+      sendVerificationEmail: sendLink('verify'),
     },
   });
   return {
+    providers: Object.keys(socialProviders),
     handler: auth.handler,
     readViewer: async (headers: Headers) => {
       const session = await auth.api.getSession({
