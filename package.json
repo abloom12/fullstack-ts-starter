@@ -26,7 +26,8 @@
     "db:reset": "node scripts/reset.mjs",
     "test:e2e": "turbo run test:e2e",
     "test:watch": "turbo run test:watch",
-    "test:integration": "turbo run test:integration"
+    "test:integration": "turbo run test:integration",
+    "test:deployment": "sh scripts/test-deployment.sh"
   },
   "devDependencies": {
     "oxfmt": "0.83.0",

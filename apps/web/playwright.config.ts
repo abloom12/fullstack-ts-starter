@@ -9,20 +9,22 @@ export default defineConfig({
   testDir: './e2e',
   forbidOnly: !!process.env.CI,
   use: { baseURL },
-  webServer: [
-    {
-      command: 'pnpm --filter @acme/server start',
-      env: {
-        PORT: String(serverPort),
-        BETTER_AUTH_URL: baseURL,
-        MOBILE_API_URL: apiURL,
-      },
-      url: apiURL + '/health/ready',
-    },
-    {
-      command: `pnpm exec vite preview --host 127.0.0.1 --port ${webPort} --strictPort`,
-      env: { API_PROXY_TARGET: apiURL },
-      url: baseURL,
-    },
-  ],
+  webServer: process.env.E2E_DEPLOYMENT
+    ? []
+    : [
+        {
+          command: 'pnpm --filter @acme/server start',
+          env: {
+            PORT: String(serverPort),
+            BETTER_AUTH_URL: baseURL,
+            MOBILE_API_URL: apiURL,
+          },
+          url: apiURL + '/health/ready',
+        },
+        {
+          command: `pnpm exec vite preview --host 127.0.0.1 --port ${webPort} --strictPort`,
+          env: { API_PROXY_TARGET: apiURL },
+          url: baseURL,
+        },
+      ],
 });

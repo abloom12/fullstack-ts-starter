@@ -74,4 +74,5 @@ signing native binaries.
 | `pnpm test:watch`                      | Watch tests for changes                                               |
 | `pnpm test:integration`                | Run workspace integration suites                                      |
 | `pnpm test:e2e`                        | Build web and server and run Playwright                               |
+| `pnpm test:deployment`                 | Smoke-test both [Docker images](docs/deployment.md) in Chromium       |
 | `pnpm run clean`                       | Remove package build outputs and preserve the Turbo cache             |
