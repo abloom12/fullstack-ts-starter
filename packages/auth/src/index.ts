@@ -1,8 +1,13 @@
-import { minPasswordLength, maxPasswordLength } from '@acme/core';
+import {
+  minPasswordLength,
+  maxPasswordLength,
+  registrationSchema,
+} from '@acme/core';
 import { authSchema, type createDatabase } from '@acme/db';
 import { expo } from '@better-auth/expo';
 import { betterAuth } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
+import { APIError, createAuthMiddleware } from 'better-auth/api';
 
 import { accountMessage } from './email.tsx';
 
@@ -58,6 +63,18 @@ export function createAuth({
     onAPIError: { errorURL: baseURL + '/sign-in' },
     secret,
     baseURL,
+    hooks: {
+      before: createAuthMiddleware(async (ctx) => {
+        if (ctx.path !== '/sign-up/email') return;
+        const name = registrationSchema.shape.name.safeParse(ctx.body?.name);
+        if (!name.success)
+          throw new APIError('BAD_REQUEST', {
+            code: 'INVALID_NAME',
+            message: 'Check your name and try again.',
+          });
+        return { context: { body: { ...ctx.body, name: name.data } } };
+      }),
+    },
     // Keep profile edits on the validated tRPC route.
     disabledPaths: ['/update-user'],
     rateLimit: {
