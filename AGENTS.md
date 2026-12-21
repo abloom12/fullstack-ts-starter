@@ -34,3 +34,9 @@ Use the five default triage labels. See `docs/agents/triage-labels.md`.
 ### Domain docs
 
 Before exploring the codebase, read the single-context guide in `docs/agents/domain.md`.
+
+### Parallel development
+
+Use the [worktree workflow](docs/development.md#parallel-git-worktrees)
+before running setup or tests in a linked worktree. Clean up its services
+before removing the worktree.

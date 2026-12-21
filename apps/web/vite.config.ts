@@ -6,7 +6,7 @@ import { z } from 'zod';
 export default defineConfig(({ command, mode }) => {
   const plugins = [react(), tailwindcss()];
   if (command !== 'serve' || mode === 'test') return { plugins };
-  const env = loadEnv(mode, process.cwd(), 'API_PROXY_TARGET');
+  const env = loadEnv(mode, process.cwd(), ['API_PROXY_TARGET', 'WEB_PORT']);
   const target = z
     .url({ protocol: /^https?$/ })
     .safeParse(env.API_PROXY_TARGET);
@@ -15,6 +15,7 @@ export default defineConfig(({ command, mode }) => {
     plugins,
     server: {
       host: '127.0.0.1',
+      ...(env.WEB_PORT && { port: Number(env.WEB_PORT), strictPort: true }),
       proxy: { '/api': target.data },
     },
   };

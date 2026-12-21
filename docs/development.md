@@ -35,6 +35,66 @@ services running for Playwright. The final [deployment smoke
 test](deployment.md#smoke-test) builds and tests both images using a
 separate disposable database.
 
+## Parallel Git worktrees
+
+Create a linked worktree from the requested integration branch or commit.
+Use a path outside the primary checkout. For example, from the primary
+checkout with `main` as the integration branch, run
+
+```sh
+git worktree add -b ticket-42 ../ticket-42 main
+cd ../ticket-42
+node scripts/worktree.mjs prepare main
+```
+
+Run preparation at the linked root with Git, the Node.js version in
+`.nvmrc`, the pnpm version in `package.json` and a running Docker Engine
+with Compose. If your shell defaults to another Node.js version, use
+`nvm install && nvm use` or put the pinned runtime first on `PATH`.
+Select it in each new terminal. Use a clean shell without exported
+Compose, database, mail, app or test settings. Never copy another
+checkout's env files.
+
+Preparation verifies that the requested commit is in the current history,
+installs from the frozen lockfile and runs `pnpm run setup`. It leaves
+your branch and local edits in place. Each worktree gets its own Compose
+project, PostgreSQL volume, Mailpit inbox and loopback ports. Use
+`pnpm dev` and open the printed web origin. Check `/health/ready` on
+the printed API origin and `/api/trpc/status` on the web origin. Run
+`pnpm test:integration` or install Chromium as above and run
+`pnpm test:e2e` in each worktree. Playwright uses the ports in
+`apps/web/.env`. The deployment smoke test reuses that worktree's test
+web port, so run it after Playwright finishes.
+
+To verify isolation, repeat the example with a different branch and
+directory. Keep both dev servers running. Use separate browser profiles
+because localhost cookies span ports. Register in one worktree, check
+that only its Mailpit inbox receives the email and verify the account.
+Sign-in with the same credentials should fail in the other worktree.
+Run the browser suites concurrently. After cleaning up the first worktree,
+check readiness and the web proxy in the second and any running primary
+checkout again.
+
+If preparation fails, fix the reported prerequisite or configuration and
+repeat the same command. Preparation adds missing settings and stops on
+conflicting isolation settings. Back up conflicting values and remove
+only the reported keys to let preparation supply them. Free any assigned
+port taken by another process before retrying. The project name and
+ports are recorded in Git's private directory for that worktree.
+If the integration branch advanced, merge it first or pass the original
+base SHA. Use `pnpm infra:down` to stop services while keeping data.
+
+Stop the worktree's app and test processes. From that linked root run
+
+```sh
+node scripts/worktree.mjs cleanup
+```
+
+This deletes that worktree's Compose services and **erases its database**.
+It is safe to repeat. It keeps env files, source edits, the branch and the
+worktree. Only after cleanup and saving your work, return to the primary
+checkout and use `git worktree remove ../ticket-42`.
+
 ## Check a fresh checkout
 
 Follow [the first run](../README.md) without provider credentials.
