@@ -45,12 +45,17 @@ const home = createRoute({
   path: '/home',
   component: lazyRouteComponent(loadSession, 'Home'),
 });
+const profile = createRoute({
+  getParentRoute: () => authenticated,
+  path: '/profile',
+  component: lazyRouteComponent(() => import('./profile'), 'ProfilePage'),
+});
 const router = createRouter({
   routeTree: root.addChildren([
     index,
     verification,
     signIn,
-    authenticated.addChildren([home]),
+    authenticated.addChildren([home, profile]),
   ]),
 });
 

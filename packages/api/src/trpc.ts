@@ -1,4 +1,4 @@
-import { DomainError } from '@acme/core';
+import { DomainError, type createProfileService } from '@acme/core';
 import { initTRPC, TRPCError } from '@trpc/server';
 
 export interface Viewer {
@@ -7,8 +7,15 @@ export interface Viewer {
   email: string;
 }
 
+export interface Services {
+  profile: ReturnType<typeof createProfileService>;
+}
+
 const t = initTRPC
-  .context<{ readViewer: () => Promise<Viewer | null> }>()
+  .context<{
+    services?: Services | undefined;
+    readViewer: () => Promise<Viewer | null>;
+  }>()
   .create({ isDev: false });
 
 const codes = {
@@ -37,6 +44,6 @@ export const publicProcedure = t.procedure.use(async ({ next }) => {
 
 export const protectedProcedure = publicProcedure.use(async ({ ctx, next }) => {
   const viewer = await ctx.readViewer();
-  if (!viewer) throw new DomainError('unauthorized');
-  return next({ ctx: { viewer } });
+  if (!viewer || !ctx.services) throw new DomainError('unauthorized');
+  return next({ ctx: { viewer, services: ctx.services } });
 });

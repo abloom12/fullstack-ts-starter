@@ -5,7 +5,11 @@ export const profileUpdateSchema = z.strictObject({
     .string()
     .trim()
     .min(1, 'Enter your name.')
-    .max(100, 'Use at most 100 characters.'),
+    .max(100, 'Use at most 100 characters.')
+    .refine(
+      (name) => !name.includes('\0'),
+      'Remove null characters from your name.',
+    ),
 });
 
 export type ProfileUpdate = z.infer<typeof profileUpdateSchema>;

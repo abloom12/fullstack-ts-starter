@@ -8,6 +8,7 @@ test('a profile edit trims names and only accepts the editable name', () => {
   });
   for (const edit of [
     { name: ' ' },
+    { name: 'Alex\0Morgan' },
     { name: 'a'.repeat(101) },
     { name: 'Alex', id: 'another-user' },
     { name: 'Alex', email: 'other@example.com' },
