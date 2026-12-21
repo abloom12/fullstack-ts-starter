@@ -23,12 +23,13 @@ export function createServer(
     handler: (request: Request) => Promise<Response>;
   },
   options: {
+    mode?: 'development' | 'production' | 'test';
     trustedProxies?: string[] | undefined;
     logLevel?: LogLevel | undefined;
     stream?: { write(message: string): void };
   } = {},
 ) {
-  const mode = process.env.NODE_ENV;
+  const mode = options.mode ?? 'test';
   const server = Fastify({
     trustProxy: options.trustedProxies ?? false,
     bodyLimit,

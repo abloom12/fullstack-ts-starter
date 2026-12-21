@@ -26,7 +26,7 @@ const auth = createAuth({
   secret: settings.BETTER_AUTH_SECRET,
   baseURL: settings.BETTER_AUTH_URL,
   mobileAPI: settings.MOBILE_API_URL,
-  testMode: process.env.NODE_ENV === 'test',
+  testMode: settings.NODE_ENV === 'test',
   onBackgroundError: () =>
     server.log.error('Authentication background task failed'),
   sendMail: (message) =>
@@ -41,7 +41,11 @@ const server = createServer(
     handler: auth.handler,
     readViewer: auth.readViewer,
   },
-  { trustedProxies: settings.TRUSTED_PROXIES, logLevel: settings.LOG_LEVEL },
+  {
+    mode: settings.NODE_ENV,
+    trustedProxies: settings.TRUSTED_PROXIES,
+    logLevel: settings.LOG_LEVEL,
+  },
 );
 pool.on('error', () => server.log.error('Lost idle database connection'));
 server.addHook('onClose', async () => {

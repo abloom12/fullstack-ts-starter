@@ -1,5 +1,6 @@
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 
+import { readSettings } from './config.ts';
 import { createServer } from './server.ts';
 
 test('a visitor can query API status without signing in', async () => {
@@ -138,5 +139,17 @@ test('correlates unexpected failures without disclosing secrets or request data'
     );
   } finally {
     await server.close();
+  }
+});
+
+test('invalid server mode fails at startup and omission selects development', () => {
+  process.loadEnvFile();
+  vi.stubEnv('NODE_ENV', 'prod');
+  try {
+    expect(readSettings).toThrow(/^Invalid server settings: NODE_ENV$/);
+    vi.stubEnv('NODE_ENV', undefined);
+    expect(readSettings().NODE_ENV).toBe('development');
+  } finally {
+    vi.unstubAllEnvs();
   }
 });

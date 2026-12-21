@@ -7,6 +7,9 @@ const origin = z
   .refine((value) => URL.parse(value)?.origin === value);
 const settings = z
   .object({
+    NODE_ENV: z
+      .enum(['development', 'test', 'production'])
+      .default('development'),
     HOST: host,
     LOG_LEVEL: z
       .enum(['silent', 'fatal', 'error', 'warn', 'info', 'debug', 'trace'])
