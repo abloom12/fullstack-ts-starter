@@ -1,0 +1,47 @@
+{
+  "name": "@acme/web",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "vite build",
+    "typecheck": "tsc --noEmit",
+    "lint": "oxlint --type-aware .",
+    "lint:fix": "oxlint --type-aware --fix .",
+    "clean": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\"",
+    "dev": "vite",
+    "test": "vitest run src --exclude \"**/*.integration.test.*\"",
+    "test:e2e": "playwright test",
+    "test:watch": "vitest watch src"
+  },
+  "dependencies": {
+    "@acme/core": "workspace:*",
+    "@radix-ui/react-alert-dialog": "1.2.6",
+    "@tanstack/react-form": "catalog:",
+    "@tanstack/react-query": "catalog:",
+    "@tanstack/react-router": "1.171.0",
+    "@trpc/client": "catalog:",
+    "@trpc/tanstack-react-query": "catalog:",
+    "better-auth": "catalog:",
+    "react": "catalog:",
+    "react-dom": "catalog:"
+  },
+  "devDependencies": {
+    "@acme/api": "workspace:*",
+    "@acme/typescript": "workspace:*",
+    "@playwright/test": "1.66.1",
+    "@tailwindcss/vite": "4.3.5",
+    "@testing-library/dom": "10.4.2",
+    "@testing-library/react": "16.3.3",
+    "@trpc/server": "catalog:",
+    "@types/node": "catalog:",
+    "@types/react": "catalog:",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.3.1",
+    "jsdom": "31.3.0",
+    "tailwindcss": "4.3.5",
+    "typescript": "catalog:",
+    "vite": "8.4.4",
+    "vitest": "catalog:",
+    "zod": "catalog:"
+  }
+}

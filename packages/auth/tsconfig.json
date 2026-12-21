@@ -1,0 +1,5 @@
+{
+  "extends": "@acme/typescript/node.json",
+  "compilerOptions": { "jsx": "react-jsx", "rootDir": "src", "outDir": "dist" },
+  "include": ["src"]
+}

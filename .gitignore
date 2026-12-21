@@ -5,7 +5,7 @@ build
 
 # local env files
 .env
-.env*.local
+.env.*
 !.env.example
 
 # typescript
@@ -29,3 +29,10 @@ yarn-error.log*
 .claude/settings.local.json
 
 _archive
+
+# Expo
+.expo/
+
+# Playwright
+test-results/
+playwright-report/

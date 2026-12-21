@@ -1,0 +1,97 @@
+@import 'tailwindcss';
+
+:root {
+  color-scheme: light dark;
+  --surface: light-dark(white, #192328);
+  --ink: light-dark(#10292e, #f1f7f8);
+  --muted: light-dark(#50646a, #adc1c5);
+  --line: light-dark(#dee7e8, #34434b);
+  --accent: light-dark(#0f7068, #6adbc6);
+  --error: light-dark(#ac243c, #ff99a8);
+  background: light-dark(#f3f7f7, #10181d);
+  color: var(--ink);
+}
+
+section {
+  border-color: var(--line);
+  overflow-wrap: anywhere;
+}
+
+h1 {
+  font-size: clamp(1.5rem, 5vw, 1.875rem);
+  font-weight: 650;
+  line-height: 1.2;
+  letter-spacing: -0.04em;
+  margin-bottom: 0.5rem;
+}
+
+p {
+  color: var(--muted);
+}
+
+form {
+  display: grid;
+  gap: 1.125rem;
+  margin-top: 1.625rem;
+}
+
+label {
+  display: block;
+  margin-bottom: 0.4rem;
+  font-weight: 550;
+  font-size: 0.9375rem;
+}
+
+input {
+  width: 100%;
+  border: 1px solid light-dark(#819699, #738a90);
+  border-radius: 0.55rem;
+  padding: 0.65rem 0.8rem;
+}
+
+input[aria-invalid='true'] {
+  border-color: var(--error);
+}
+
+[role='alert'] {
+  color: var(--error);
+}
+
+:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 3px;
+}
+
+button,
+a {
+  font-weight: 600;
+  color: var(--accent);
+  cursor: pointer;
+}
+
+.primary {
+  background: var(--accent);
+  color: var(--surface);
+  padding: 0.8rem 1rem;
+  border-radius: 0.6rem;
+  margin-top: 0.375rem;
+}
+
+.primary:hover {
+  filter: brightness(0.93);
+}
+button:disabled {
+  opacity: 0.7;
+  cursor: wait;
+}
+
+footer [role='status']::before {
+  content: '';
+  display: inline-block;
+  vertical-align: middle;
+  background: var(--accent);
+  border-radius: 50%;
+  width: 0.45rem;
+  height: 0.45rem;
+  margin-right: 0.5rem;
+}
