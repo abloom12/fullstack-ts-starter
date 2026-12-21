@@ -78,9 +78,10 @@ export function SignIn() {
           )}
         </form.Subscribe>
       </form>
-      <a href="/" className="mt-5 inline-block">
-        Create an account
-      </a>
+      <div className="mt-5 flex flex-wrap justify-between gap-3">
+        <a href="/forgot-password">Forgot password?</a>
+        <a href="/">Create an account</a>
+      </div>
     </>
   );
 }

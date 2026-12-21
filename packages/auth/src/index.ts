@@ -4,7 +4,7 @@ import { expo } from '@better-auth/expo';
 import { betterAuth } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 
-import { verificationMessage } from './email.tsx';
+import { accountMessage } from './email.tsx';
 
 const mobileOrigin = 'acme://';
 
@@ -14,7 +14,7 @@ interface AuthOptions {
   baseURL: string;
   mobileAPI?: string | undefined;
   sendMail: (
-    message: Awaited<ReturnType<typeof verificationMessage>>,
+    message: Awaited<ReturnType<typeof accountMessage>>,
   ) => Promise<unknown>;
 }
 
@@ -26,6 +26,17 @@ export function createAuth({
   sendMail,
 }: AuthOptions) {
   const pending = new Set<Promise<unknown>>();
+  function sendLink(kind: 'verify' | 'reset') {
+    return async ({ user, url }: { user: { email: string }; url: string }) => {
+      const link = new URL(url);
+      const callback = link.searchParams.get('callbackURL');
+      const destination =
+        mobileAPI && callback?.startsWith(mobileOrigin)
+          ? mobileAPI + link.pathname + link.search
+          : url;
+      await sendMail(await accountMessage(kind, user.email, destination));
+    };
+  }
   const auth = betterAuth({
     secret,
     baseURL,
@@ -54,18 +65,12 @@ export function createAuth({
       requireEmailVerification: true,
       minPasswordLength,
       maxPasswordLength,
+      sendResetPassword: sendLink('reset'),
+      revokeSessionsOnPasswordReset: true,
     },
     emailVerification: {
       sendOnSignUp: true,
-      async sendVerificationEmail({ user, url }) {
-        const link = new URL(url);
-        const callback = link.searchParams.get('callbackURL');
-        const destination =
-          mobileAPI && callback?.startsWith(mobileOrigin)
-            ? mobileAPI + link.pathname + link.search
-            : url;
-        await sendMail(await verificationMessage(user.email, destination));
-      },
+      sendVerificationEmail: sendLink('verify'),
     },
   });
   return {

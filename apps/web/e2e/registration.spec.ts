@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-import { verificationLink } from './account';
+import { emailLink } from './account';
 
 test('verification unlocks the registered account', async ({
   page,
@@ -20,7 +20,7 @@ test('verification unlocks the registered account', async ({
     request.post('/api/auth/sign-in/email', { data: credentials });
   expect((await signIn()).status()).toBe(403);
 
-  const link = await verificationLink(request, email);
+  const link = await emailLink(request, email);
   await page.goto(link);
   await expect(
     page.getByRole('heading', { name: 'Email verified' }),
@@ -54,7 +54,7 @@ test('a damaged or expired link offers another verification email', async ({
   await expect(
     page.getByRole('heading', { name: 'Check your inbox' }),
   ).toBeVisible();
-  await page.goto(await verificationLink(request, email, 2));
+  await page.goto(await emailLink(request, email, 2));
   await expect(
     page.getByRole('heading', { name: 'Email verified' }),
   ).toBeVisible();
@@ -99,7 +99,7 @@ test('mobile verification returns to the app and unlocks the same browser accoun
   });
   expect(registration.status()).toBe(200);
   const { user } = await registration.json();
-  const link = new URL(await verificationLink(request, email));
+  const link = new URL(await emailLink(request, email));
   expect(link.origin).toBe(api);
   const follow = async () => {
     const response = await request.get(link.href, { maxRedirects: 0 });

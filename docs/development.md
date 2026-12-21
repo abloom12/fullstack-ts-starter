@@ -64,7 +64,7 @@ that origin. Match `SMTP_PORT` to the Compose SMTP port locally.
 For mobile, set `MOBILE_API_URL` in `apps/server/.env` to the same device-reachable
 origin as `EXPO_PUBLIC_API_URL` in `apps/mobile/.env`. This lets an email link
 reach the API directly even when the web client is stopped. If you omit this
-setting, verification links use `BETTER_AUTH_URL`.
+setting, verification and reset links use `BETTER_AUTH_URL`.
 
 Use a development build with the `acme://` scheme from `apps/mobile/app.config.ts`.
 Register in the app and copy the verification link from
@@ -77,6 +77,14 @@ For deployment, set the public HTTPS origin and configure `SMTP_HOST`,
 `SMTP_PORT`, `SMTP_FROM` (an email address), `SMTP_USER` and `SMTP_PASSWORD`
 on the server. Use `SMTP_SECURE=true` for implicit TLS or `false` for STARTTLS.
 Authenticated SMTP requires encryption. Verification links expire in one hour.
+
+## Password recovery
+
+Choose **Forgot password?** on the sign-in screen and open the reset link
+from Mailpit in the browser or on the device where you requested it. Both
+clients give the same confirmation for registered and unknown addresses.
+Reset links expire after one hour. Each link works once. A successful reset
+signs the account out on every device. Sign in again with the new password.
 
 ## Migrations
 
