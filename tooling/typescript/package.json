@@ -1,0 +1,5 @@
+{
+  "name": "@acme/typescript",
+  "private": true,
+  "type": "module"
+}
