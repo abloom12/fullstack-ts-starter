@@ -20,6 +20,16 @@
       "cache": false,
       "persistent": true,
       "env": ["EXPO_PUBLIC_API_URL"]
-    }
+    },
+    "test:e2e": {
+      "dependsOn": ["build", "@acme/server#build"],
+      "cache": false
+    },
+    "test:watch": {
+      "dependsOn": ["^build"],
+      "cache": false,
+      "persistent": true
+    },
+    "test:integration": { "dependsOn": ["^build"], "cache": false }
   }
 }

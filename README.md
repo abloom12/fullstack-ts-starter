@@ -13,7 +13,7 @@ from the public `status` procedure. No accounts or native tooling are required.
 
 ## Independent processes
 
-Run `pnpm build`, then `pnpm --filter @acme/server start` to serve the compiled
+Run `pnpm exec turbo run build --filter=@acme/server...`, then `pnpm --filter @acme/server start` to serve the compiled
 API on its own. To exercise recovery, start `pnpm --filter @acme/web dev` in
 another terminal, stop the API, and reload the page. Restart the API and
 choose **Retry**. There is no need to rebuild the client.
@@ -44,13 +44,18 @@ signing native binaries.
 
 ## Workspace commands
 
-| Run from the root                   | Purpose                                                    |
-| ----------------------------------- | ---------------------------------------------------------- |
-| `pnpm dev`                          | Watch the shared API and run the server and web client     |
-| `pnpm build`                        | Build the API, server and web client and export mobile     |
-| `pnpm check`                        | Check formatting, lint, types, tests and production builds |
-| `pnpm format:check` / `pnpm format` | Check or apply Oxfmt formatting                            |
-| `pnpm lint` / `pnpm lint:fix`       | Run type-aware Oxlint or apply available fixes             |
-| `pnpm typecheck`                    | Check TypeScript including test files                      |
-| `pnpm test`                         | Run Vitest and mobile Jest tests                           |
-| `pnpm run clean`                    | Remove package build outputs and preserve the Turbo cache  |
+| Run from the root                   | Purpose                                                            |
+| ----------------------------------- | ------------------------------------------------------------------ |
+| `pnpm dev`                          | Watch the shared API and run the server and web client             |
+| `pnpm dev:mobile`                   | Run Expo against an existing API                                   |
+| `pnpm dev:all`                      | Start both clients and the local server                            |
+| `pnpm build`                        | Build the API, server and web client and export mobile             |
+| `pnpm check`                        | Run all [CI checks](docs/development.md) after installing Chromium |
+| `pnpm format:check` / `pnpm format` | Check or apply Oxfmt formatting                                    |
+| `pnpm lint` / `pnpm lint:fix`       | Run type-aware Oxlint or apply available fixes                     |
+| `pnpm typecheck`                    | Check TypeScript including test files                              |
+| `pnpm test`                         | Run unit and component tests                                       |
+| `pnpm test:watch`                   | Watch tests for changes                                            |
+| `pnpm test:integration`             | Run workspace integration suites                                   |
+| `pnpm test:e2e`                     | Build web and server and run Playwright                            |
+| `pnpm run clean`                    | Remove package build outputs and preserve the Turbo cache          |

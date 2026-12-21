@@ -32,3 +32,7 @@ _archive
 
 # Expo
 .expo/
+
+# Playwright
+test-results/
+playwright-report/
