@@ -8,6 +8,16 @@
     "test": { "dependsOn": ["^build"] },
     "lint": { "dependsOn": ["^build"] },
     "lint:fix": { "dependsOn": ["^build"], "cache": false },
-    "clean": { "cache": false }
+    "clean": { "cache": false },
+    "test:e2e": {
+      "dependsOn": ["build", "@acme/server#build"],
+      "cache": false
+    },
+    "test:watch": {
+      "dependsOn": ["^build"],
+      "cache": false,
+      "persistent": true
+    },
+    "test:integration": { "dependsOn": ["^build"], "cache": false }
   }
 }

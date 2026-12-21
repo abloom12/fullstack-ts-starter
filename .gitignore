@@ -29,3 +29,7 @@ yarn-error.log*
 .claude/settings.local.json
 
 _archive
+
+# Playwright
+test-results/
+playwright-report/

@@ -6,7 +6,9 @@ export default defineConfig(({ command, mode }) => {
   const plugins = [react()];
   if (command !== 'serve' || mode === 'test') return { plugins };
   const env = loadEnv(mode, process.cwd(), 'API_PROXY_TARGET');
-  const target = z.httpUrl().safeParse(env.API_PROXY_TARGET);
+  const target = z
+    .url({ protocol: /^https?$/ })
+    .safeParse(env.API_PROXY_TARGET);
   if (!target.success) throw new Error('Invalid API_PROXY_TARGET');
   return {
     plugins,

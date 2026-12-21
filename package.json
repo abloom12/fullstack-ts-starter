@@ -5,7 +5,7 @@
   "scripts": {
     "dev": "pnpm infra:up && turbo run dev --filter=@acme/web... --filter=@acme/server...",
     "build": "turbo run build",
-    "check": "pnpm format:check && pnpm lint && turbo run typecheck test build",
+    "check": "pnpm format:check && pnpm run clean && turbo run lint typecheck test build && pnpm test:integration && pnpm test:e2e",
     "test": "turbo run test",
     "typecheck": "turbo run typecheck",
     "format": "oxfmt --write",
@@ -21,7 +21,10 @@
     "db:migrate": "pnpm --filter @acme/db migrate",
     "db:studio": "pnpm --filter @acme/db studio",
     "db:generate": "pnpm --filter @acme/db generate",
-    "db:reset": "node scripts/reset.mjs"
+    "db:reset": "node scripts/reset.mjs",
+    "test:e2e": "turbo run test:e2e",
+    "test:watch": "turbo run test:watch",
+    "test:integration": "turbo run test:integration"
   },
   "devDependencies": {
     "oxfmt": "0.83.0",
