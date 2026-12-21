@@ -23,6 +23,7 @@ const auth = createAuth({
   database: createDatabase(pool),
   secret: settings.BETTER_AUTH_SECRET,
   baseURL: settings.BETTER_AUTH_URL,
+  mobileAPI: settings.MOBILE_API_URL,
   sendMail: (message) =>
     mailer.sendMail({ from: settings.SMTP_FROM, ...message }),
 });

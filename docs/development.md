@@ -61,6 +61,18 @@ into `apps/server/.env`. Keep the existing secret. Set `BETTER_AUTH_URL` to
 the exact public web origin without a trailing slash. Open the web client at
 that origin. Match `SMTP_PORT` to the Compose SMTP port locally.
 
+For mobile, set `MOBILE_API_URL` in `apps/server/.env` to the same device-reachable
+origin as `EXPO_PUBLIC_API_URL` in `apps/mobile/.env`. This lets an email link
+reach the API directly even when the web client is stopped. If you omit this
+setting, verification links use `BETTER_AUTH_URL`.
+
+Use a development build with the `acme://` scheme from `apps/mobile/app.config.ts`.
+Register in the app and copy the verification link from
+[Mailpit](http://127.0.0.1:8025) to the device browser. Follow the link and
+allow the app to open. Try this with the app running and after closing it.
+The app shows the outcome and offers a new email if the link has expired.
+The redirect itself does not sign you in.
+
 For deployment, set the public HTTPS origin and configure `SMTP_HOST`,
 `SMTP_PORT`, `SMTP_FROM` (an email address), `SMTP_USER` and `SMTP_PASSWORD`
 on the server. Use `SMTP_SECURE=true` for implicit TLS or `false` for STARTTLS.

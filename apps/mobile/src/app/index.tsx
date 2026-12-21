@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
+import { router, useTheme } from 'expo-router';
 import { useEffect } from 'react';
 import {
   AccessibilityInfo,
@@ -13,6 +14,7 @@ import { useTRPC } from '../trpc';
 
 export default function Home() {
   const trpc = useTRPC();
+  const { colors } = useTheme();
   const status = useQuery(
     trpc.status.queryOptions(undefined, { retry: false }),
   );
@@ -28,6 +30,7 @@ export default function Home() {
   return (
     <View style={styles.container}>
       <Text
+        style={{ color: colors.text }}
         accessibilityRole={status.isError ? 'alert' : 'text'}
         accessibilityLiveRegion="polite"
       >
@@ -36,6 +39,7 @@ export default function Home() {
       {status.isError && (
         <Button title="Retry" onPress={() => void status.refetch()} />
       )}
+      <Button title="Register" onPress={() => router.push('/register')} />
     </View>
   );
 }

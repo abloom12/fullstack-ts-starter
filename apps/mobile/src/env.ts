@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+export const scheme = 'acme';
+
 const origin = z.url({ protocol: /^https?$/, normalize: true });
 
 export function apiOrigin() {

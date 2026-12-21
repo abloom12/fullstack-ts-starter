@@ -2,15 +2,17 @@ import { z } from 'zod';
 
 const host = z.union([z.hostname(), z.ipv4(), z.ipv6()]);
 const port = z.coerce.number().int().min(1).max(65535);
+const origin = z
+  .url({ protocol: /^https?$/ })
+  .refine((value) => URL.parse(value)?.origin === value);
 const settings = z
   .object({
     HOST: host,
     PORT: port,
     DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/, hostname: /.+/ }),
     BETTER_AUTH_SECRET: z.string().trim().min(32),
-    BETTER_AUTH_URL: z
-      .url({ protocol: /^https?$/ })
-      .refine((value) => URL.parse(value)?.origin === value),
+    BETTER_AUTH_URL: origin,
+    MOBILE_API_URL: origin.optional(),
     SMTP_HOST: host,
     SMTP_PORT: port,
     SMTP_SECURE: z.stringbool(),

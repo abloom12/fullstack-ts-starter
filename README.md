@@ -43,7 +43,9 @@ to the API and Metro. Restart the server after changing the host.
 Run `pnpm dev:mobile` with an existing API or `pnpm dev:all` for both
 clients and the local server. Scan the Metro QR code with a compatible
 Expo Go client or open the app in a simulator. Reload after changing the
-API URL. The home screen displays the same `status` reply as the browser.
+API URL. To test [email verification](docs/development.md#email-verification),
+use a development build that registers the `acme://` scheme. Expo Go cannot
+open these callbacks.
 
 Run `pnpm --filter @acme/mobile build` to export both platforms to
 `apps/mobile/dist`. This checks production bundles without compiling or

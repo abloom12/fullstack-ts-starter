@@ -12,7 +12,11 @@ export default defineConfig({
   webServer: [
     {
       command: 'pnpm --filter @acme/server start',
-      env: { PORT: String(serverPort), BETTER_AUTH_URL: baseURL },
+      env: {
+        PORT: String(serverPort),
+        BETTER_AUTH_URL: baseURL,
+        MOBILE_API_URL: apiURL,
+      },
       url: apiURL + '/health/ready',
     },
     {

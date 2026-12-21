@@ -1,14 +1,18 @@
 import { minPasswordLength, maxPasswordLength } from '@acme/core';
 import { authSchema, type createDatabase } from '@acme/db';
+import { expo } from '@better-auth/expo';
 import { betterAuth } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 
 import { verificationMessage } from './email.tsx';
 
+const mobileOrigin = 'acme://';
+
 interface AuthOptions {
   database: ReturnType<typeof createDatabase>;
   secret: string;
   baseURL: string;
+  mobileAPI?: string | undefined;
   sendMail: (
     message: Awaited<ReturnType<typeof verificationMessage>>,
   ) => Promise<unknown>;
@@ -18,12 +22,15 @@ export function createAuth({
   database,
   secret,
   baseURL,
+  mobileAPI,
   sendMail,
 }: AuthOptions) {
   const pending = new Set<Promise<unknown>>();
   const auth = betterAuth({
     secret,
     baseURL,
+    trustedOrigins: [mobileOrigin],
+    plugins: [expo()],
     database: drizzleAdapter(database, {
       provider: 'pg',
       schema: authSchema,
@@ -49,7 +56,13 @@ export function createAuth({
     emailVerification: {
       sendOnSignUp: true,
       async sendVerificationEmail({ user, url }) {
-        await sendMail(await verificationMessage(user.email, url));
+        const link = new URL(url);
+        const callback = link.searchParams.get('callbackURL');
+        const destination =
+          mobileAPI && callback?.startsWith(mobileOrigin)
+            ? mobileAPI + link.pathname + link.search
+            : url;
+        await sendMail(await verificationMessage(user.email, destination));
       },
     },
   });

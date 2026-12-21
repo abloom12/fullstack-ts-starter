@@ -19,6 +19,7 @@
   "dependencies": {
     "@acme/core": "workspace:*",
     "@acme/db": "workspace:*",
+    "@better-auth/expo": "catalog:",
     "better-auth": "catalog:",
     "react": "catalog:",
     "react-dom": "catalog:",
