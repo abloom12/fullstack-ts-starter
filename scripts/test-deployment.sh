@@ -32,6 +32,12 @@ probe "$api/health/ready"
 probe "$api/health/live"
 probe "$api/api/trpc/status"
 
+compose stop postgres
+test "$(curl -sS -o /dev/null --max-time 5 -w '%{http_code}' "$api/health/ready")" = 503
+probe "$api/health/live"
+compose start --wait postgres
+probe "$api/health/ready"
+
 compose up --wait web
 compose exec -T web sh -c 'test "$(id -u)" != 0'
 compose stop server
