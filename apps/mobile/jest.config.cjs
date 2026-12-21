@@ -2,6 +2,7 @@
 function project(expo) {
   const {
     watchPlugins: _watchPlugins,
+    maxWorkers: _maxWorkers,
     passWithNoTests: _passWithNoTests,
     ...preset
   } = expo;

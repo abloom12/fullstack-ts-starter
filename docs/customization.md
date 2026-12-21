@@ -31,7 +31,7 @@ android: { package: 'com.example.orchard' },
 Choose a unique link scheme. Change `scheme` in `apps/mobile/src/env.ts`
 and the trusted `mobileOrigin` in `packages/auth/src/index.ts` together,
 for example `orchard` and `orchard://`. Update callback fixtures and tests
-found by `git grep 'acme://'`. The scheme also names the SecureStore
+found by `git grep 'acme:'`. The scheme also names the SecureStore
 prefix. Changing it can sign users out. Rebuild the native client to
 register the new scheme and recheck verification, reset and social links.
 Plan a transition for existing installations before dropping an old origin.
@@ -70,6 +70,7 @@ pnpm install --frozen-lockfile
 pnpm run setup
 # Only when keeping web
 pnpm --filter @acme/web exec playwright install chromium --only-shell
+pnpm format
 pnpm check
 pnpm test:deployment
 pnpm dev
