@@ -37,16 +37,26 @@ export function Screen({
 }
 
 export function Alert({ children }: { children: string }) {
-  const { dark } = useTheme();
+  return <Status error>{children}</Status>;
+}
+
+export function Status({
+  children,
+  error = false,
+}: {
+  children: string;
+  error?: boolean;
+}) {
+  const { dark, colors } = useTheme();
   useEffect(() => {
     if (Platform.OS === 'ios')
       AccessibilityInfo.announceForAccessibility(children);
   }, [children]);
   return (
     <Text
-      accessibilityRole="alert"
+      accessibilityRole={error ? 'alert' : 'text'}
       accessibilityLiveRegion="polite"
-      style={{ color: dark ? '#ffacab' : '#a02020' }}
+      style={{ color: error ? (dark ? '#ffacab' : '#a02020') : colors.text }}
     >
       {children}
     </Text>

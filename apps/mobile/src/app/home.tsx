@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient, useMutation } from '@tanstack/react-query';
-import { useTheme } from 'expo-router';
+import { router, useTheme } from 'expo-router';
 import { Button, Text } from 'react-native';
 
 import { auth } from '../auth';
@@ -34,6 +34,7 @@ export default function Home() {
           {viewer.data?.email ?? 'Loading account…'}
         </Text>
       )}
+      <Button title="Edit profile" onPress={() => router.push('/profile')} />
       <Button
         title={signOut.isPending ? 'Signing out…' : 'Sign out'}
         disabled={signOut.isPending}

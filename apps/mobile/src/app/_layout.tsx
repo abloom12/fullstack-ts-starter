@@ -38,15 +38,16 @@ function Routes() {
         <Button title="Retry" onPress={() => void session.refetch()} />
       </Screen>
     );
-  const active = !!session.data && session.data !== 'unconfirmed';
+  const active = session.data === 'unconfirmed' ? null : session.data;
   return (
-    <Stack screenOptions={{ title: 'Fullstack Starter' }}>
+    <Stack key={active?.id} screenOptions={{ title: 'Fullstack Starter' }}>
       <Stack.Protected guard={!active}>
         <Stack.Screen name="index" />
         <Stack.Screen name="register" />
       </Stack.Protected>
-      <Stack.Protected guard={active}>
+      <Stack.Protected guard={!!active}>
         <Stack.Screen name="home" />
+        <Stack.Screen name="profile" />
       </Stack.Protected>
     </Stack>
   );

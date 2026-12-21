@@ -3,7 +3,9 @@ import {
   fireEvent,
   renderRouter,
   screen,
+  waitFor,
 } from 'expo-router/testing-library';
+import { AppState } from 'react-native';
 
 const fetch = jest.spyOn(globalThis, 'fetch');
 const user = { id: '1', email: 'alex@example.com', name: 'Alex' };
@@ -55,6 +57,10 @@ beforeEach(() => {
       );
     if (path === '/api/trpc/viewer' && authorized)
       return Response.json({ result: { data: user } });
+    if (path === '/api/trpc/profile.get' && authorized)
+      return Response.json({
+        result: { data: { name: 'Alex Smith', email: user.email } },
+      });
     throw new Error('Unexpected request');
   });
 });
@@ -160,6 +166,87 @@ test('a protected API rejection returns the user to sign-in', async () => {
     );
   await renderRouter('./src/app');
   expect(await screen.findByLabelText('Password')).toBeVisible();
+  expect(screen.queryByText(user.email)).toBeNull();
+});
+
+test('profile loads from home and retries a failed fetch', async () => {
+  await signIn();
+  const reply = Promise.withResolvers<Response>();
+  fetch.mockImplementationOnce(() => reply.promise);
+  await press(/^Edit profile$/i);
+  expect(await screen.findByText('Loading profile…')).toBeVisible();
+  reply.reject(new TypeError('Network request failed'));
+  expect(await screen.findByRole('alert')).toHaveTextContent(
+    /load your profile/i,
+  );
+  await press(/^Retry$/i);
+  expect(await screen.findByDisplayValue('Alex Smith')).toBeVisible();
+  expect(screen.getByText(user.email)).toBeVisible();
+});
+
+test('profile validates edits, retries an offline save and displays the saved name', async () => {
+  await signIn();
+  await press(/^Edit profile$/i);
+  const input = await screen.findByLabelText('Name');
+  await fireEvent.changeText(input, '   ');
+  await press(/^Save changes$/i);
+  expect(await screen.findByRole('alert')).toHaveTextContent(
+    'Enter your name.',
+  );
+  await fireEvent.changeText(input, ' Alex Lake ');
+  fetch.mockRejectedValueOnce(new TypeError('Network request failed'));
+  await press(/^Save changes$/i);
+  expect(await screen.findByRole('alert')).toHaveTextContent(/could not save/i);
+  expect(screen.getByDisplayValue(' Alex Lake ')).toBeVisible();
+  const reply = Promise.withResolvers<Response>();
+  fetch.mockImplementationOnce(() => reply.promise);
+  await press(/^Save changes$/i);
+  expect(
+    await screen.findByRole('button', { name: /^Saving…$/i }),
+  ).toBeDisabled();
+  const request = new Request(...fetch.mock.lastCall!);
+  expect(request.url).toBe('https://api.example.com/api/trpc/profile.update');
+  expect(request.headers.get('cookie')).toBe(cookie);
+  expect(request.headers.get('origin')).toBe('acme://');
+  expect(await request.json()).toEqual({ name: 'Alex Lake' });
+  reply.resolve(
+    Response.json({
+      result: { data: { name: 'Alex Lake', email: user.email } },
+    }),
+  );
+  expect(await screen.findByText('Profile saved.')).toBeVisible();
+  expect(screen.getByDisplayValue('Alex Lake')).toBeVisible();
+  await fireEvent.changeText(input, 'Alex Banks');
+  await waitFor(() => expect(screen.queryByText('Profile saved.')).toBeNull());
+});
+
+test('a session change on resume discards the previous profile and draft', async () => {
+  const subscribe = jest.spyOn(AppState, 'addEventListener');
+  subscribe.mockClear();
+  await signIn();
+  await press(/^Edit profile$/i);
+  await fireEvent.changeText(
+    await screen.findByLabelText('Name'),
+    'Private draft',
+  );
+  const next = { id: '2', name: 'Sam', email: 'sam@example.com' };
+  fetch.mockImplementation(async (...args) => {
+    const path = new URL(new Request(...args).url).pathname;
+    if (path === '/api/auth/get-session')
+      return Response.json({
+        user: next,
+        session: { id: '2', expiresAt: new Date(Date.now() + 60000) },
+      });
+    if (path === '/api/trpc/viewer' || path === '/api/trpc/profile.get')
+      return Response.json({ result: { data: next } });
+    throw new Error('Unexpected request');
+  });
+  await act(() => {
+    for (const [type, listener] of subscribe.mock.calls)
+      if (type === 'change') listener('active');
+  });
+  expect(await screen.findByText(next.email)).toBeVisible();
+  expect(screen.queryByDisplayValue('Private draft')).toBeNull();
   expect(screen.queryByText(user.email)).toBeNull();
 });
 

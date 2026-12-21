@@ -9,17 +9,20 @@ import { AppState } from 'react-native';
 
 import { auth } from './auth';
 
+type Session = { id: string; expiresAt: Date } | null | 'unconfirmed';
+
 export const sessionOptions = queryOptions({
   queryKey: ['session'],
   retry: false,
-  async queryFn({
-    client,
-  }): Promise<{ id: string; expiresAt: Date } | null | 'unconfirmed'> {
+  async queryFn({ client, queryKey }): Promise<Session> {
     if (!(await auth.getCookie())) return clearPrivateData(client);
     const { data, error } = await auth.getSession();
     if (error && error.status !== 401) throw error;
     if (!data) return clearPrivateData(client);
     const { id, expiresAt } = data.session;
+    const previous = client.getQueryData<Session>(queryKey);
+    if (previous && previous !== 'unconfirmed' && previous.id !== id)
+      clearPrivateData(client);
     return { id, expiresAt };
   },
 });
