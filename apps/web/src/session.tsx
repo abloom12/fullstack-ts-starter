@@ -152,6 +152,9 @@ export function Home() {
       <a href="/profile" className="mt-5 block w-fit">
         Edit profile
       </a>
+      <a href="/sessions" className="mt-3 block w-fit">
+        Manage sessions
+      </a>
       {signOut.isError && (
         <p role="alert">Could not sign out. Please try again.</p>
       )}

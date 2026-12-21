@@ -349,3 +349,86 @@ test('social sign-in can recover from dismissal and denied consent before reachi
   expect(await screen.findByText(user.email)).toBeVisible();
   expect(screen).toHavePathname('/home');
 });
+
+const current = {
+  id: '1',
+  token: 'local-secret',
+  createdAt: new Date(),
+  userAgent: 'Current phone',
+};
+
+test('active sessions show the current device and allow revoking another', async () => {
+  await signIn();
+  const list = Promise.withResolvers<Response>();
+  fetch.mockImplementationOnce(() => list.promise);
+  await press(/^Manage sessions$/i);
+  expect(await screen.findByText('Loading sessions…')).toBeVisible();
+  list.resolve(
+    Response.json([
+      current,
+      {
+        id: '2',
+        token: 'remote-secret',
+        createdAt: new Date(),
+        userAgent: 'Work tablet',
+      },
+    ]),
+  );
+  expect(await screen.findByText('Current session')).toBeVisible();
+  expect(screen.getByText('Work tablet')).toBeVisible();
+  expect(screen.queryByText(/secret/)).toBeNull();
+
+  const revoke = Promise.withResolvers<Response>();
+  fetch
+    .mockImplementationOnce(() => revoke.promise)
+    .mockResolvedValueOnce(Response.json([current]));
+  await press(/Revoke session.*Work tablet/i);
+  expect(await screen.findByText('Revoking session…')).toBeVisible();
+  revoke.resolve(Response.json({ status: true }));
+  expect(await screen.findByText('Session revoked.')).toBeVisible();
+  expect(screen.queryByText('Work tablet')).toBeNull();
+  expect(screen.queryByRole('button', { name: /Revoke session/i })).toBeNull();
+  expect(screen.getByText('Current session')).toBeVisible();
+});
+
+test('sessions can be retried after an outage and a rejected session returns to sign-in', async () => {
+  await signIn();
+  fetch.mockRejectedValueOnce(new TypeError('Network request failed'));
+  await press(/^Manage sessions$/i);
+  expect(await screen.findByRole('alert')).toHaveTextContent(/load sessions/i);
+  fetch.mockResolvedValueOnce(
+    Response.json([
+      current,
+      { id: '2', token: 'other', createdAt: new Date(), userAgent: 'Laptop' },
+    ]),
+  );
+  await press(/^Retry$/i);
+  fetch.mockResolvedValueOnce(Response.json({ status: false }));
+  await press(/Revoke session.*Laptop/i);
+  expect(await screen.findByRole('alert')).toHaveTextContent(/revoke session/i);
+  fetch.mockResolvedValueOnce(
+    Response.json(
+      { code: 'UNAUTHORIZED', message: 'Unauthorized' },
+      { status: 401 },
+    ),
+  );
+  await press(/Revoke session.*Laptop/i);
+  expect(await screen.findByLabelText('Password')).toBeVisible();
+  expect(screen.queryByText('Laptop')).toBeNull();
+  expect(screen.queryByText(user.email)).toBeNull();
+});
+
+test('older sessions explain how to regain access to device management', async () => {
+  await signIn();
+  fetch.mockResolvedValueOnce(
+    Response.json(
+      { code: 'SESSION_NOT_FRESH', message: 'Session is not fresh' },
+      { status: 403 },
+    ),
+  );
+  await press(/^Manage sessions$/i);
+  expect(await screen.findByRole('alert')).toHaveTextContent(/sign in again/i);
+  await press(/^Back to home$/i);
+  await press(/^Sign out$/i);
+  expect(await screen.findByLabelText('Password')).toBeVisible();
+});

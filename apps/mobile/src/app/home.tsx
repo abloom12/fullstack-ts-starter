@@ -36,6 +36,10 @@ export default function Home() {
       )}
       <Button title="Edit profile" onPress={() => router.push('/profile')} />
       <Button
+        title="Manage sessions"
+        onPress={() => router.push('/sessions')}
+      />
+      <Button
         title={signOut.isPending ? 'Signing out…' : 'Sign out'}
         disabled={signOut.isPending}
         onPress={() => signOut.mutate()}

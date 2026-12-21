@@ -61,6 +61,11 @@ const profile = createRoute({
   path: '/profile',
   component: lazyRouteComponent(() => import('./profile'), 'ProfilePage'),
 });
+const sessions = createRoute({
+  getParentRoute: () => authenticated,
+  path: '/sessions',
+  component: lazyRouteComponent(() => import('./sessions'), 'Sessions'),
+});
 const router = createRouter({
   routeTree: root.addChildren([
     index,
@@ -68,7 +73,7 @@ const router = createRouter({
     signIn,
     forgotPassword,
     resetPassword,
-    authenticated.addChildren([home, profile]),
+    authenticated.addChildren([home, profile, sessions]),
   ]),
 });
 
