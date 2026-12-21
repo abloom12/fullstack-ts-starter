@@ -22,6 +22,11 @@ Track issues and specs in GitHub Issues. Read `docs/agents/issue-tracker.md`
 before creating or closing issues, checking blockers, or starting or
 resuming a spec build.
 
+### Ticket implementation
+
+Before starting TDD on any ticket, follow the
+[testing seam guidance](docs/agents/implementation.md).
+
 ### Triage labels
 
 Use the five default triage labels. See `docs/agents/triage-labels.md`.
