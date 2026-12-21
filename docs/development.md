@@ -120,6 +120,25 @@ clients give the same confirmation for registered and unknown addresses.
 Reset links expire after one hour. Each link works once. A successful reset
 signs the account out on every device. Sign in again with the new password.
 
+## Mobile profile compatibility
+
+Sign in to the same verified account on web and mobile. Open **Edit profile**,
+save a name on one client, then reopen the profile on the other to fetch it.
+Try both directions. An invalid edit leaves the last saved name intact.
+
+The original mobile client sends an authenticated `GET /api/trpc/profile.get`
+with no input and `POST /api/trpc/profile.update` with JSON such as
+`{"name":"Ana Park"}`. Both return `name` and `email` strings in `result.data`.
+The [profile integration test](../apps/server/src/profile.integration.test.ts)
+checks those requests against the current server with two independent sessions.
+Keep this example independent of current TypeScript types.
+
+Deploy additive API changes first. Make new inputs optional for older clients.
+To rename a field, accept both spellings and return both names during the
+transition. Ship updated clients, mark the old spelling deprecated and keep
+testing it until all releases that depend on it have left support. Only then
+remove the old spelling and retire its contract test.
+
 ## Migrations
 
 Define tables in `packages/db/src/schemas/*.ts`. Run `pnpm db:generate`, review
