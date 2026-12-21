@@ -10,13 +10,14 @@ export const emailSchema = z
   .string()
   .trim()
   .pipe(z.email('Enter a valid email address.'));
+export const passwordSchema = z
+  .string()
+  .min(minPasswordLength, `Use at least ${minPasswordLength} characters.`)
+  .max(maxPasswordLength, `Use at most ${maxPasswordLength} characters.`);
 export const registrationSchema = z.object({
   name: profileUpdateSchema.shape.name,
   email: emailSchema,
-  password: z
-    .string()
-    .min(minPasswordLength, `Use at least ${minPasswordLength} characters.`)
-    .max(maxPasswordLength, `Use at most ${maxPasswordLength} characters.`),
+  password: passwordSchema,
 });
 
 export const signInSchema = z.object({

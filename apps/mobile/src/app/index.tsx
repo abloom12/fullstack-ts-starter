@@ -110,6 +110,10 @@ export default function SignIn() {
           />
         )}
       </form.Subscribe>
+      <Button
+        title="Forgot password?"
+        onPress={() => router.push('/forgot-password')}
+      />
       <Button title="Register" onPress={() => router.push('/register')} />
       <Status />
     </Screen>

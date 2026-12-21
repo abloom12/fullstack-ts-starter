@@ -1,9 +1,10 @@
 import { expect, type APIRequestContext } from '@playwright/test';
 
-export async function verificationLink(
+export async function emailLink(
   request: APIRequestContext,
   email: string,
   count = 1,
+  subject = 'Verify your email',
 ) {
   const mailpit = 'http://127.0.0.1:' + (process.env.MAILPIT_UI_PORT ?? '8025');
   const search = async () => {
@@ -18,7 +19,7 @@ export async function verificationLink(
     mailpit + '/api/v1/message/' + (await search()),
   );
   const { Text, HTML } = await message.json();
-  expect(HTML).toContain('Verify your email');
+  expect(HTML).toContain(subject);
   return Text.match(/https?:\/\/[^\s\]]+/)[0] as string;
 }
 
@@ -32,7 +33,7 @@ export async function verifiedAccount(request: APIRequestContext) {
   });
   expect(signup.ok()).toBe(true);
   const verification = await request.get(
-    await verificationLink(request, credentials.email),
+    await emailLink(request, credentials.email),
   );
   expect(verification.ok()).toBe(true);
   return credentials;
