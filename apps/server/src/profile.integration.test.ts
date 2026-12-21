@@ -58,6 +58,7 @@ test('a signed-in user cannot read or change another profile', async () => {
     expect((await server.inject(path)).statusCode).toBe(401);
     const ana = await register('Ana');
     const ben = await register('Ben');
+    const native = { cookie: ben.headers.cookie, origin: 'acme://' };
     const alternate = await server.inject({
       method: 'POST',
       url: '/api/auth/update-user',
@@ -65,13 +66,36 @@ test('a signed-in user cannot read or change another profile', async () => {
       payload: { name: '   ' },
     });
     expect(alternate.statusCode).toBe(404);
-    const update = (payload: object) =>
+    const update = (
+      payload: object,
+      headers: Record<string, string> = ben.headers,
+    ) =>
       server.inject({
         method: 'POST',
         url: '/api/trpc/profile.update',
-        headers: ben.headers,
+        headers,
         payload,
       });
+    const edit = { name: 'Mobile' };
+    expect((await update(edit, native)).statusCode).toBe(200);
+    for (const headers of [
+      { cookie: native.cookie },
+      { ...native, origin: 'https://foreign.example.com' },
+      { ...native, origin: 'null' },
+    ]) {
+      expect((await update({ name: 'Forged' }, headers)).statusCode).toBe(403);
+    }
+    const logout = await server.inject({
+      method: 'POST',
+      url: '/api/auth/sign-out',
+      headers: {
+        ...native,
+        origin: 'https://foreign.example.com',
+        'expo-origin': 'acme://',
+      },
+      payload: {},
+    });
+    expect(logout.statusCode).toBe(403);
     expect((await update({ name: '   ' })).statusCode).toBe(400);
     expect((await update({ name: 'Forged', id: ana.id })).statusCode).toBe(400);
     const forged = await server.inject({
@@ -80,7 +104,7 @@ test('a signed-in user cannot read or change another profile', async () => {
       query: { input: JSON.stringify({ id: ana.id }) },
     });
     expect(forged.json().result.data).toEqual({
-      name: 'Ben',
+      name: 'Mobile',
       email: ben.email,
     });
     expect((await update({ name: ' Ben Smith ' })).json().result.data).toEqual({
@@ -100,6 +124,53 @@ test('a signed-in user cannot read or change another profile', async () => {
   } finally {
     await server.close();
     await auth.drain();
+    await pool.end();
+  }
+});
+
+test('auth throttles sign-in attempts by client address despite spoofed forwarding headers', async () => {
+  process.loadEnvFile();
+  const settings = readSettings();
+  const pool = createPool(settings.DATABASE_URL);
+  const database = createDatabase(pool);
+  const origin = settings.BETTER_AUTH_URL;
+  const auth = createAuth({
+    baseURL: origin,
+    secret: settings.BETTER_AUTH_SECRET,
+    database,
+    async sendMail() {},
+  });
+  const server = createServer(
+    async () => {},
+    {
+      origin,
+      ...auth,
+      services: { profile: createProfileService(createProfileStore(database)) },
+    },
+    { trustedProxies: ['192.0.2.4', '192.0.2.5'] },
+  );
+  const attempt = (remoteAddress: string, forwarded = '192.0.2.100') =>
+    server.inject({
+      method: 'POST',
+      url: '/api/auth/sign-in/email',
+      remoteAddress,
+      headers: { origin, 'x-forwarded-for': forwarded },
+      payload: {},
+    });
+  try {
+    for (let n = 0; n < 3; n++) {
+      expect((await attempt('192.0.2.2')).statusCode).toBe(400);
+    }
+    expect((await attempt('192.0.2.2', '192.0.2.99')).statusCode).toBe(429);
+    expect((await attempt('192.0.2.3')).statusCode).toBe(400);
+    expect(
+      (await attempt('192.0.2.5', '192.0.2.2, 192.0.2.4')).statusCode,
+    ).toBe(429);
+    expect(
+      (await attempt('192.0.2.5', '192.0.2.3, 192.0.2.4')).statusCode,
+    ).toBe(400);
+  } finally {
+    await server.close();
     await pool.end();
   }
 });

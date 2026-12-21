@@ -8,7 +8,15 @@ const origin = z
 const settings = z
   .object({
     HOST: host,
+    LOG_LEVEL: z
+      .enum(['silent', 'fatal', 'error', 'warn', 'info', 'debug', 'trace'])
+      .optional(),
     PORT: port,
+    TRUSTED_PROXIES: z
+      .string()
+      .transform((value) => value.split(','))
+      .pipe(z.array(z.union([z.ipv4(), z.ipv6()])))
+      .optional(),
     DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/, hostname: /.+/ }),
     BETTER_AUTH_SECRET: z.string().trim().min(32),
     BETTER_AUTH_URL: origin,

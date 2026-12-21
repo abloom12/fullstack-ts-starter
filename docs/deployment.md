@@ -77,6 +77,55 @@ Replace either container independently. Keep the server hostname stable
 to avoid changing web configuration. Keep API changes additive for older
 clients.
 
+## Traffic limits and proxy addresses
+
+Fastify accepts bodies up to 64 KiB and limits tRPC to 120 requests per
+minute per IP. Better Auth also limits requests by path and IP, including
+three email sign-in attempts in ten seconds. A 429 means the client must
+wait. Health probes stay available. Browser POSTs with cookies must carry
+the exact `BETTER_AUTH_URL` origin. Expo uses the `acme://` scheme.
+
+Both limits use the socket address by default. Behind a proxy, this
+groups every client under one IP. Set `TRUSTED_PROXIES` on the server to a
+comma-separated list of the exact proxy IPs, with no spaces. The edge must
+replace client-supplied `X-Forwarded-For`. Fastify walks the chain from the
+nearest peer and supplies the resulting IP to Better Auth.
+
+For example, suppose the HTTPS ingress is `192.0.2.2` and the Caddy
+container is `192.0.2.3`. Use `TRUSTED_PROXIES=192.0.2.2,192.0.2.3` with
+those stable internal addresses. To preserve the original client IP,
+add [Caddy's proxy settings](https://caddyserver.com/docs/caddyfile/options#trusted-proxies)
+inside the global block next to `admin off` in `apps/web/Caddyfile` and
+rebuild web. Replace the example IPs with those seen by each service.
+
+```caddyfile
+servers {
+    trusted_proxies static 192.0.2.2
+    trusted_proxies_strict
+}
+```
+
+Each process keeps independent counters in memory. Before scaling out,
+configure a shared atomic counter store with expiry for both
+[`@fastify/rate-limit`](https://github.com/fastify/fastify-rate-limit)
+(`store`) and [Better Auth](https://better-auth.com/docs/concepts/rate-limit)
+(`rateLimit.customStorage`). Use separate key prefixes and the same store,
+limits and proxy settings on all replicas.
+
+## Logs and shutdown
+
+Use the response `X-Request-Id` to find `reqId` in the API's JSON logs.
+Request logs include a route template, status and duration in milliseconds.
+Keep raw URLs, cookies, request bodies and exception details out of ingress
+logs too. Set `LOG_LEVEL` to `trace`, `debug`, `info` (default), `warn`,
+`error`, `fatal` or `silent`. Local development uses pretty output and tests
+are silent by default. Reserve `NODE_ENV=test` for tests, as Playwright
+uses higher authentication limits to share a loopback IP.
+
+Remove the instance from rotation, then send SIGTERM or SIGINT. Allow time
+for in-flight requests and background email tasks to finish before forcing
+termination. The API closes the PostgreSQL pool last.
+
 ## Smoke test
 
 After a frozen install, run with Docker Compose, curl and a POSIX shell.
@@ -87,7 +136,8 @@ pnpm test:deployment
 ```
 
 This builds both images, migrates an isolated PostgreSQL database and
-checks direct readiness, independent restarts and deep links. Playwright
-uses Mailpit to verify a new account, signs in through Caddy and reloads
-the protected page. The script removes its disposable Compose project and
-volume on exit. Set `E2E_WEB_PORT` if port 45173 is busy.
+checks liveness and readiness through a database outage, independent
+restarts and deep links. Playwright uses Mailpit to verify a new account,
+signs in through Caddy and reloads the protected page. The script removes
+its disposable Compose project and volume on exit.
+Set `E2E_WEB_PORT` if port 45173 is busy.

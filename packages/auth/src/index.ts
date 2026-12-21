@@ -6,7 +6,7 @@ import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 
 import { verificationMessage } from './email.tsx';
 
-const mobileOrigin = 'acme://';
+export const mobileOrigin = 'acme://';
 
 interface AuthOptions {
   database: ReturnType<typeof createDatabase>;
@@ -16,6 +16,8 @@ interface AuthOptions {
   socialProviders?: Partial<
     Record<'google' | 'github', { clientId: string; clientSecret: string }>
   >;
+  testMode?: boolean;
+  onBackgroundError?: () => void;
   sendMail: (
     message: Awaited<ReturnType<typeof verificationMessage>>,
   ) => Promise<unknown>;
@@ -28,6 +30,8 @@ export function createAuth({
   mobileAPI,
   socialProviders = {},
   sendMail,
+  testMode = false,
+  onBackgroundError,
 }: AuthOptions) {
   const pending = new Set<Promise<unknown>>();
   const auth = betterAuth({
@@ -37,6 +41,12 @@ export function createAuth({
     baseURL,
     // Keep profile edits on the validated tRPC route.
     disabledPaths: ['/update-user'],
+    rateLimit: {
+      enabled: true,
+      // Browser tests register many unrelated accounts from one loopback IP.
+      ...(testMode && { customRules: { '/**': { window: 10, max: 100 } } }),
+    },
+    logger: { disabled: true },
     trustedOrigins: [mobileOrigin],
     plugins: [expo()],
     database: drizzleAdapter(database, {
@@ -45,12 +55,13 @@ export function createAuth({
       transaction: true,
     }),
     advanced: {
+      ipAddress: { ipAddressHeaders: ['x-forwarded-for'] },
       disableOriginCheck: false,
       backgroundTasks: {
         handler(task) {
           pending.add(task);
           void task
-            .catch(() => console.error('Account email delivery failed'))
+            .catch(() => onBackgroundError?.())
             .finally(() => pending.delete(task));
         },
       },
