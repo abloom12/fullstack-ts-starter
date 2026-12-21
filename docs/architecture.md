@@ -34,7 +34,7 @@ its own origin. Vite forwards `/api` in development and Caddy handles it in
 
 ## Extend the starter
 
-Wire new services and adapters in [the server](../apps/server/src/index.ts).
+Wire new services and adapters in [the server](../apps/server/src/application.ts).
 Keep database access out of routers. Translate domain errors in the shared
 tRPC middleware so clients can act on stable codes without receiving
 internal failure details.

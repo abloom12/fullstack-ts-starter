@@ -1,32 +1,20 @@
-import { createAuth } from '@acme/auth';
-import { createProfileService } from '@acme/core';
-import { createProfileStore, createDatabase, createPool } from '@acme/db';
 import { expect, onTestFinished, test } from 'vitest';
 
+import { createApplication } from './application.ts';
 import { readSettings } from './config.ts';
-import { createServer } from './server.ts';
 
 function profileServer() {
   process.loadEnvFile();
   const settings = readSettings();
-  const pool = createPool(settings.DATABASE_URL);
-  const database = createDatabase(pool);
   const origin = settings.BETTER_AUTH_URL;
   const mail = new Map<string, string>();
-  const auth = createAuth({
-    baseURL: origin,
-    testMode: true,
-    secret: settings.BETTER_AUTH_SECRET,
-    database,
-    async sendMail({ to, text }) {
+  const { server, drain } = createApplication(
+    settings,
+    async ({ to, text }) => {
       mail.set(to, text);
     },
-  });
-  const server = createServer(async () => {}, {
-    origin,
-    ...auth,
-    services: { profile: createProfileService(createProfileStore(database)) },
-  });
+  );
+  onTestFinished(() => server.close());
   async function register(name: string) {
     const email = crypto.randomUUID() + '@example.com';
 
@@ -37,7 +25,7 @@ function profileServer() {
       payload: { email, password: 'test-password', name },
     });
     expect(signup.statusCode).toBe(200);
-    await auth.drain();
+    await drain();
     const url = mail.get(email)?.match(/https?:\/\/[^\s\]]+/)?.[0];
     expect(url).toBeDefined();
     expect((await server.inject(url!)).statusCode).toBe(302);
@@ -57,11 +45,6 @@ function profileServer() {
     return { id: login.json().user.id, email, headers: { origin, cookie } };
   }
 
-  onTestFinished(async () => {
-    await server.close();
-    await auth.drain();
-    await pool.end();
-  });
   return { server, register, signIn };
 }
 
@@ -169,24 +152,17 @@ test('a signed-in user cannot read or change another profile', async () => {
 test('auth throttles sign-in attempts by client address despite spoofed forwarding headers', async () => {
   process.loadEnvFile();
   const settings = readSettings();
-  const pool = createPool(settings.DATABASE_URL);
-  const database = createDatabase(pool);
   const origin = settings.BETTER_AUTH_URL;
-  const auth = createAuth({
-    baseURL: origin,
-    secret: settings.BETTER_AUTH_SECRET,
-    database,
-    async sendMail() {},
-  });
-  const server = createServer(
-    async () => {},
+  const { server } = createApplication(
     {
-      origin,
-      ...auth,
-      services: { profile: createProfileService(createProfileStore(database)) },
+      ...settings,
+      NODE_ENV: 'production',
+      LOG_LEVEL: 'silent',
+      TRUSTED_PROXIES: ['192.0.2.4', '192.0.2.5'],
     },
-    { trustedProxies: ['192.0.2.4', '192.0.2.5'] },
+    async () => {},
   );
+  onTestFinished(() => server.close());
   const attempt = (remoteAddress: string, forwarded = '192.0.2.100') =>
     server.inject({
       method: 'POST',
@@ -195,20 +171,15 @@ test('auth throttles sign-in attempts by client address despite spoofed forwardi
       headers: { origin, 'x-forwarded-for': forwarded },
       payload: {},
     });
-  try {
-    for (let n = 0; n < 3; n++) {
-      expect((await attempt('192.0.2.2')).statusCode).toBe(400);
-    }
-    expect((await attempt('192.0.2.2', '192.0.2.99')).statusCode).toBe(429);
-    expect((await attempt('192.0.2.3')).statusCode).toBe(400);
-    expect(
-      (await attempt('192.0.2.5', '192.0.2.2, 192.0.2.4')).statusCode,
-    ).toBe(429);
-    expect(
-      (await attempt('192.0.2.5', '192.0.2.3, 192.0.2.4')).statusCode,
-    ).toBe(400);
-  } finally {
-    await server.close();
-    await pool.end();
+  for (let n = 0; n < 3; n++) {
+    expect((await attempt('192.0.2.2')).statusCode).toBe(400);
   }
+  expect((await attempt('192.0.2.2', '192.0.2.99')).statusCode).toBe(429);
+  expect((await attempt('192.0.2.3')).statusCode).toBe(400);
+  expect((await attempt('192.0.2.5', '192.0.2.2, 192.0.2.4')).statusCode).toBe(
+    429,
+  );
+  expect((await attempt('192.0.2.5', '192.0.2.3, 192.0.2.4')).statusCode).toBe(
+    400,
+  );
 });

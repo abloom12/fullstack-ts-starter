@@ -1,13 +1,9 @@
 import { generateKeyPairSync, sign } from 'node:crypto';
 
-import { createAuth } from '@acme/auth';
-import { createProfileService } from '@acme/core';
-import { createDatabase, createPool, createProfileStore } from '@acme/db';
 import { afterEach, onTestFinished, expect, test, vi } from 'vitest';
 
+import { createApplication } from './application.ts';
 import { readSettings } from './config.ts';
-import { createServer } from './server.ts';
-
 process.loadEnvFile();
 const origin = 'https://app.example.com';
 
@@ -25,23 +21,10 @@ function start(providers: string[]) {
       enabled ? 'secret' : undefined,
     );
   }
-  const settings = readSettings();
-  const pool = createPool(settings.DATABASE_URL);
-  const database = createDatabase(pool);
-  const auth = createAuth({
-    baseURL: origin,
-    testMode: true,
-    secret: settings.BETTER_AUTH_SECRET,
-    socialProviders: settings.socialProviders,
-    database,
-    async sendMail() {},
-  });
-  const server = createServer(async () => {}, {
-    origin,
-    ...auth,
-    services: { profile: createProfileService(createProfileStore(database)) },
-  });
-  server.addHook('onClose', () => pool.end());
+  const { server } = createApplication(
+    { ...readSettings(), BETTER_AUTH_URL: origin },
+    async () => {},
+  );
   onTestFinished(() => server.close());
   return server;
 }
