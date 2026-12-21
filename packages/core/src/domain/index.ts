@@ -18,3 +18,8 @@ export const registrationSchema = z.object({
     .min(minPasswordLength, `Use at least ${minPasswordLength} characters.`)
     .max(maxPasswordLength, `Use at most ${maxPasswordLength} characters.`),
 });
+
+export const signInSchema = z.object({
+  email: emailSchema,
+  password: z.string().min(1, 'Enter your password.'),
+});

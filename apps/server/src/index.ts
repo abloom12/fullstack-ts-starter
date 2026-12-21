@@ -29,6 +29,7 @@ const auth = createAuth({
 const server = createServer(() => pool.query(probe), {
   origin: settings.BETTER_AUTH_URL,
   handler: auth.handler,
+  readViewer: auth.readViewer,
 });
 server.addHook('onClose', async () => {
   await auth.drain();

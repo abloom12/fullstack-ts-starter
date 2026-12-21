@@ -88,6 +88,9 @@ export function Registration() {
           )}
         </form.Subscribe>
       </form>
+      <p className="mt-5">
+        Already registered? <a href="/sign-in">Sign in</a>
+      </p>
     </>
   );
 }
@@ -117,6 +120,9 @@ export function Verification() {
       <>
         <h1>Email verified</h1>
         <p>Your account is ready to use.</p>
+        <a className="mt-5 inline-block" href="/sign-in">
+          Sign in
+        </a>
       </>
     );
   if (email) return <Inbox email={email} />;

@@ -1,11 +1,18 @@
-import { appRouter } from '@acme/api';
-import { fastifyTRPCPlugin } from '@trpc/server/adapters/fastify';
+import { appRouter, type Viewer } from '@acme/api';
+import {
+  fastifyTRPCPlugin,
+  type CreateFastifyContextOptions,
+} from '@trpc/server/adapters/fastify';
 import { fromNodeHeaders } from 'better-auth/node';
 import Fastify from 'fastify';
 
 export function createServer(
   checkDatabase: () => Promise<unknown>,
-  auth?: { origin: string; handler: (request: Request) => Promise<Response> },
+  auth?: {
+    origin: string;
+    readViewer: (headers: Headers) => Promise<Viewer | null>;
+    handler: (request: Request) => Promise<Response>;
+  },
 ) {
   const server = Fastify();
   server.get('/health/live', async () => ({ live: true }));
@@ -38,7 +45,19 @@ export function createServer(
     });
   server.register(fastifyTRPCPlugin, {
     prefix: '/api/trpc',
-    trpcOptions: { router: appRouter },
+    trpcOptions: {
+      router: appRouter,
+      createContext({ req, res }: CreateFastifyContextOptions) {
+        res.header('Cache-Control', 'no-store');
+        let viewer: Promise<Viewer | null> | undefined;
+        return {
+          readViewer: () =>
+            (viewer ??= auth
+              ? auth.readViewer(fromNodeHeaders(req.headers))
+              : Promise.resolve(null)),
+        };
+      },
+    },
   });
   return server;
 }
