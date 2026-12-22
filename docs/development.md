@@ -7,6 +7,7 @@ From the root, run
 pnpm install --frozen-lockfile
 pnpm --filter @acme/web exec playwright install chromium --only-shell
 pnpm run setup
+pnpm test:reset
 pnpm check
 pnpm test:deployment
 ```
@@ -30,9 +31,20 @@ apply formatting and lint fixes. No hooks or hosted accounts are required.
 
 CI uses `pnpm test:setup` in place of `pnpm run setup`. This needs a fresh
 checkout with no local env files, the default ports and port 4317 free, a
-POSIX shell and curl. It checks a repeat run with edited configuration and
-a registered account, invalid settings and a database outage. It leaves the
-services running for Playwright. The final [deployment smoke
+POSIX shell and curl. It verifies an account through Mailpit, saves a new
+profile name and reruns setup. A fresh sign-in must return the saved profile
+and the local settings and generated secret must stay unchanged. It also
+checks invalid settings and a database outage, leaving services running
+for Playwright.
+
+Run `pnpm test:reset` separately to check a clean rebuild. It runs
+`pnpm db:reset` in a disposable Compose project with its own ports and
+volume, checks that old data is gone and saves a new account and profile.
+It removes the test services and volume on exit. Start with a clean
+`packages/db/drizzle` directory. The check fails if SQL or metadata
+differs from Git, including new untracked files.
+
+The final [deployment smoke
 test](deployment.md#smoke-test) builds and tests both images using a
 separate disposable database.
 

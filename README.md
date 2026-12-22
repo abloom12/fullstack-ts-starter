@@ -65,7 +65,8 @@ signing native binaries.
 | `pnpm db:generate` / `pnpm db:migrate` | Generate or apply database migrations                                 |
 | `pnpm db:studio`                       | Inspect data with Drizzle Studio                                      |
 | `pnpm db:reset`                        | Erase the local database and replay committed migrations              |
-| `pnpm test:setup`                      | Test setup in a fresh checkout only                                   |
+| `pnpm test:setup`                      | Test setup and profile persistence in a fresh clone                   |
+| `pnpm test:reset`                      | Test a database reset in a disposable Compose project                 |
 | `pnpm dev`                             | Watch the shared API and run the server and web client                |
 | `pnpm dev:mobile`                      | Run Expo against an existing API                                      |
 | `pnpm dev:all`                         | Start both clients and the local server                               |

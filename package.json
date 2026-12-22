@@ -19,6 +19,7 @@
     "clean": "turbo run clean",
     "setup": "node scripts/setup.mjs",
     "test:setup": "sh scripts/test-setup.sh",
+    "test:reset": "sh scripts/test-reset.sh",
     "infra:up": "node scripts/infra.mjs",
     "infra:down": "docker compose down",
     "infra:logs": "docker compose logs --follow",
