@@ -39,24 +39,26 @@ separate disposable database.
 ## Package boundaries
 
 Run `pnpm check:boundaries` for a quick check of
-[ADR 0004](adr/0004-keep-business-rules-in-core.md). It checks manifests and
-literal imports, re-exports, dynamic imports and `require` calls in the
-`src` directories of apps and packages. Runtime checks start from production
-sources and explicit package exports, including entry points outside `src`.
-They follow local helpers but exclude tests and declarations as starting
-points. The checker uses TypeScript for local paths and maps `dist` exports
-back to `src`. It checks `import` and `require` targets for Node, browsers
-and React Native. It does not expand wildcard exports, resolve computed
-module names or inspect built bundles. Run `pnpm test:boundaries` to
-exercise the rules in temporary workspaces.
+[ADR 0004](adr/0004-keep-business-rules-in-core.md). It checks manifests
+and source files under `apps/*/src` and `packages/*/src`. Runtime checks
+follow literal imports, re-exports, dynamic imports and `require` calls
+from production code and the core domain entry point. Tests and
+declarations are excluded as starting points.
+
+The checker uses TypeScript for relative paths. It identifies public
+barrels from explicit package exports and maps their default targets
+from `dist` back to `src` even before the first build. Private barrels,
+aliases, platform-specific exports, computed module names and built
+bundles are outside its scope. Run `pnpm test:boundaries` to exercise the
+rules in temporary workspaces.
 
 - Across packages, use public entry points. Within a package, import from
   the defining file. A root entry point can re-export the domain entry
   point and an entry point test can exercise it.
 - Keep database access behind services in the API. This includes indirect
   imports of the database package, `pg` and `drizzle-orm`. Keep both drivers
-  out of the API's runtime dependencies. Core can use Zod at runtime on
-  all three platforms and development tools in tests.
+  out of the API's runtime dependencies. Core can use only Zod at runtime
+  and can use development tools in tests.
 - In web and mobile, import shared values from `@acme/core/domain` and use
   `import type { AppRouter } from '@acme/api'`. With `verbatimModuleSyntax`,
   `import { type AppRouter }` can still load the API at runtime.

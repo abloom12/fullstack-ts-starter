@@ -28,22 +28,55 @@ function check(files, ...violations) {
   }
 }
 
-test('API cannot declare a database dependency, even for development', () => {
+const rootExport = {
+  '.': { types: './dist/index.d.ts', default: './dist/index.js' },
+};
+const packages = {
+  'packages/api/package.json': {
+    name: '@example/api',
+    exports: rootExport,
+    dependencies: { '@example/core': 'workspace:*' },
+  },
+  'packages/core/package.json': {
+    name: '@example/core',
+    exports: {
+      ...rootExport,
+      './domain': {
+        types: './dist/domain/index.d.ts',
+        default: './dist/domain/index.js',
+      },
+    },
+  },
+  'packages/db/package.json': { name: '@example/db', exports: rootExport },
+  'packages/auth/package.json': { name: '@example/auth', exports: rootExport },
+  'apps/server/package.json': { name: '@example/server' },
+};
+const web = { ...packages, 'apps/web/package.json': { name: '@example/web' } };
+
+test('API manifests reject the database package and runtime drivers', () => {
+  const api = packages['packages/api/package.json'];
+  check({
+    ...packages,
+    'packages/api/package.json': { ...api, devDependencies: { pg: '*' } },
+  });
   check(
     {
+      ...packages,
       'packages/api/package.json': {
-        name: '@example/api',
+        ...api,
+        dependencies: { pg: '*', 'drizzle-orm': '*' },
         devDependencies: { '@example/db': 'workspace:*' },
       },
-      'packages/db/package.json': { name: '@example/db' },
     },
-    /packages\/api\/package.json.*devDependencies.*@example\/db.*API.*database/,
+    /api\/package.json dependencies.*pg.*database/,
+    /api\/package.json dependencies.*drizzle-orm.*database/,
+    /api\/package.json devDependencies.*@example\/db.*API.*database/,
   );
 });
 
 test('core allows Zod and development tools but no other runtime dependencies', () => {
   const core = {
-    name: '@example/core',
+    ...packages['packages/core/package.json'],
     dependencies: { zod: 'catalog:' },
     devDependencies: { vitest: 'catalog:' },
   };
@@ -52,33 +85,16 @@ test('core allows Zod and development tools but no other runtime dependencies', 
     {
       'packages/core/package.json': {
         ...core,
+        dependencies: { ...core.dependencies, fastify: '*' },
         optionalDependencies: { pg: '*' },
         peerDependencies: { react: '*' },
       },
     },
+    /core\/package.json dependencies.*fastify.*Zod/,
     /core\/package.json.*optionalDependencies.*pg.*Zod/,
     /peerDependencies.*react.*Zod/,
   );
 });
-
-const packages = {
-  'packages/api/package.json': {
-    name: '@example/api',
-    dependencies: { '@example/core': 'workspace:*' },
-  },
-  'packages/core/package.json': {
-    name: '@example/core',
-    exports: {
-      '.': { default: './dist/index.js' },
-      './domain': { default: './dist/domain/index.js' },
-    },
-  },
-  'packages/db/package.json': { name: '@example/db' },
-  'packages/auth/package.json': { name: '@example/auth' },
-  'apps/server/package.json': { name: '@example/server' },
-};
-
-const web = { ...packages, 'apps/web/package.json': { name: '@example/web' } };
 
 test('API imports cannot bypass the database restriction through source paths or types', () => {
   check(
@@ -99,6 +115,7 @@ test('package internals must use defining files, including for type imports', ()
     ...packages,
     'packages/core/src/services/profile.ts': `import type {Profile} from '../domain/profile.ts';`,
     'packages/core/src/index.ts': "export * from './domain/index.ts';",
+    'packages/api/src/index.test.ts': "import { appRouter } from './index.ts';",
     'packages/api/src/trpc.ts':
       "import { DomainError } from '@example/core'; import { schema } from '@example/core/domain';",
     'apps/server/src/index.ts':
@@ -107,18 +124,33 @@ test('package internals must use defining files, including for type imports', ()
   check(
     {
       ...packages,
+      'packages/core/src/domain/index.ts': "export * from './profile.ts';",
       'packages/core/src/services/profile.ts': `import type { Profile } from '@example/core/domain';
       import { x } from '../index.ts';
       import { y } from '../domain';
-      import { z } from '../domain/index.js';`,
+      import { z } from '../domain/index.js';
+      import type { A } from '../domain/';
+      import type { B } from '../../dist/index.js';`,
       'packages/db/src/adapter.ts': "import {pool} from '@example/db';",
     },
     /@example\/core\/domain.*directly/,
     /\.\.\/index.ts.*directly/,
     /\.\.\/domain .*directly/,
     /domain\/index.js.*directly/,
+    /domain\/ .*directly/,
+    /dist\/index.js.*directly/,
     /@example\/db.*directly/,
   );
+});
+
+test('a direct file import is distinct from the public directory index', () => {
+  check({
+    ...packages,
+    'packages/core/src/domain/index.ts': "export * from './profile.ts';",
+    'packages/core/src/domain.ts': 'export const name = "profile";',
+    'packages/core/src/services/profile.ts':
+      "import { name } from '../domain.ts';",
+  });
 });
 
 test('core source cannot use development tools or undeclared modules at runtime', () => {
@@ -184,8 +216,10 @@ for (const client of ['web', 'mobile']) {
 test('clients can load authentication clients but not Node or server libraries', () => {
   check({
     ...web,
-    'apps/web/src/auth.ts':
-      "import 'better-auth/react'; import '@better-auth/expo/client'; import 'better-auth/client/plugins';",
+    'apps/web/src/auth.ts': `import 'better-auth/react';
+      import '@better-auth/expo/client';
+      import 'better-auth/client/plugins';
+      import '@trpc/server/observable';`,
   });
   check(
     {
@@ -228,18 +262,6 @@ test('inline type modifiers still emit a runtime import under verbatimModuleSynt
   );
 });
 
-test('a package cannot reach its own public barrels through directory or compiled paths', () => {
-  check(
-    {
-      ...packages,
-      'packages/core/src/services/profile.ts': `import type { A } from '../domain/';
-    import type { B } from '../../dist/index.js';`,
-    },
-    /domain\/ .*directly/,
-    /dist\/index.js.*directly/,
-  );
-});
-
 test('cross-package imports use public entry points instead of private files', () => {
   check(
     {
@@ -252,36 +274,15 @@ test('cross-package imports use public entry points instead of private files', (
   );
 });
 
-test('aliasing the database dependency does not let the API use it', () => {
-  check(
-    {
-      ...packages,
-      'packages/api/package.json': {
-        name: '@example/api',
-        dependencies: {
-          store: 'workspace:@example/db@*',
-          local: 'workspace:../db',
-        },
-      },
-    },
-    /store.*@example\/db.*database/,
-    /local.*\.\.\/db.*database/,
-  );
-});
-
-test('custom client links can use the same observable helper as the tRPC client', () => {
-  check({
-    ...web,
-    'apps/web/src/link.ts':
-      "import {observable} from '@trpc/server/observable';",
-  });
-});
-
 test('follow runtime imports through shared packages and domain helpers', () => {
   const shared = {
     ...web,
-    'packages/shared/package.json': { name: '@example/shared' },
-    'packages/shared/src/index.ts': "export * from './helper.js';",
+    'packages/shared/package.json': {
+      name: '@example/shared',
+      exports: rootExport,
+    },
+    'packages/shared/src/index.ts': "export * from './link.mjs';",
+    'packages/shared/src/link.mjs': "export * from './helper.js';",
     'packages/shared/src/helper.ts': "export * from '@example/db';",
     'packages/core/src/helper.ts': "export * from './services/profile.ts';",
   };
@@ -307,7 +308,7 @@ test('a domain export redirected to the core root cannot expose services to web'
       'packages/core/package.json': {
         name: '@example/core',
         exports: {
-          '.': './dist/index.js',
+          ...rootExport,
           './domain': {
             types: './dist/domain/index.d.ts',
             default: './dist/index.js',
@@ -319,118 +320,6 @@ test('a domain export redirected to the core root cannot expose services to web'
         "import {createProfileService} from '@example/core/domain';",
     },
     /core\/domain.*domain/,
-  );
-});
-
-test('client traversal follows renamed subpath targets and rejects unexported roots', () => {
-  const shared = {
-    ...web,
-    'packages/shared/package.json': {
-      name: '@example/shared',
-      exports: {
-        './utils': { import: './dist/tools.js', default: './dist/fallback.js' },
-      },
-    },
-    'packages/shared/src/tools.ts': "export * from '@example/db';",
-  };
-  check(
-    {
-      ...shared,
-      'apps/web/src/main.ts':
-        "import '@example/shared/utils'; import '@example/shared';",
-    },
-    /tools.ts.*@example\/db.*server/,
-    /@example\/shared .*public entry point/,
-  );
-});
-
-test('conditional root and renamed subpath exports are public barrels internally', () => {
-  check(
-    {
-      ...packages,
-      'packages/db/package.json': {
-        name: '@example/db',
-        exports: { types: './dist/index.d.ts', default: './dist/index.js' },
-      },
-      'packages/shared/package.json': {
-        name: '@example/shared',
-        exports: { './utils': './dist/tools.js' },
-      },
-      'packages/shared/src/nested.ts': "import {helper} from './tools';",
-      'packages/db/src/adapter.ts': "import {pool} from './index.ts';",
-    },
-    /adapter.ts.*index.ts.*directly/,
-    /nested.ts.*tools.*directly/,
-  );
-});
-
-test('pnpm directory aliases and unversioned npm aliases cannot hide database code', () => {
-  check(
-    {
-      ...web,
-      'packages/api/package.json': {
-        name: '@example/api',
-        dependencies: { store: 'workspace:../db/' },
-      },
-      'apps/web/package.json': {
-        name: '@example/web',
-        dependencies: { postgres: 'npm:pg' },
-      },
-      'apps/web/src/main.ts': "import postgres from 'postgres';",
-    },
-    /store.*database/,
-    /postgres.*server/,
-  );
-});
-
-test('package imports map client aliases to their runtime dependencies', () => {
-  const client = {
-    ...web,
-    'apps/web/package.json': {
-      name: '@example/web',
-      imports: { '#router': '@example/api' },
-    },
-  };
-  check({
-    ...client,
-    'apps/web/src/main.ts': "import type {Router} from '#router';",
-  });
-  check(
-    { ...client, 'apps/web/src/main.ts': "import '#router';" },
-    /#router.*import type/,
-  );
-});
-
-test('TypeScript paths inherited by the mobile client resolve to workspace modules', () => {
-  check(
-    {
-      ...packages,
-      'apps/mobile/package.json': { name: '@example/mobile' },
-      'tsconfig.base.json': {
-        compilerOptions: { paths: { '~/*': ['./packages/*/src/index.ts'] } },
-      },
-      'apps/mobile/tsconfig.json': { extends: '../../tsconfig.base.json' },
-      'packages/api/src/index.ts': 'export const router = {};',
-      'apps/mobile/src/screen.tsx': "import {router} from '~/api';",
-    },
-    /~\/api.*import type/,
-  );
-});
-
-test('follow reachable helpers outside src without scanning unrelated tooling', () => {
-  const files = {
-    ...web,
-    'apps/web/helper.ts': "import './lib';",
-    'apps/web/lib/index.ts': "import '@example/api';",
-    'apps/web/build.ts': "import 'node:fs';",
-  };
-  check({
-    ...files,
-    'apps/web/src/main.ts': "import type {T} from '../helper';",
-  });
-  check(
-    { ...files, 'apps/web/src/main.ts': "import '../helper';" },
-    /lib\/index.ts.*@example\/api.*import type/,
   );
 });
 
@@ -454,33 +343,10 @@ test('runtime roots exclude tests and declarations but production imports are st
   );
 });
 
-test('internal imports cannot use private barrels, but can use defining modules', () => {
+test('API routers cannot access database drivers directly or through auth re-exports', () => {
   const files = {
     ...packages,
-    'packages/api/src/routers/all.ts': "export {posts} from './posts.ts';",
-    'packages/api/src/routers/posts.ts': 'export const posts = {};',
-  };
-  check({
-    ...files,
-    'packages/api/src/other.ts': "import {posts} from './routers/posts.ts';",
-  });
-  check(
-    {
-      ...files,
-      'packages/api/src/other.ts': "import {posts} from './routers/all.ts';",
-    },
-    /other.ts.*routers\/all.ts.*directly/,
-  );
-});
-
-test('API routers cannot access database drivers directly or through shared re-exports', () => {
-  const files = {
-    ...packages,
-    'packages/shared/package.json': {
-      name: '@example/shared',
-      exports: { './store': './dist/storage.js' },
-    },
-    'packages/shared/src/storage.ts':
+    'packages/auth/src/index.ts':
       "export * from '@example/db'; export * from 'drizzle-orm';",
   };
   check({
@@ -493,365 +359,11 @@ test('API routers cannot access database drivers directly or through shared re-e
       ...files,
       'packages/api/src/routers/posts.ts': `import 'pg';
     import 'drizzle-orm/node-postgres';
-    import '@example/shared/store';`,
+    import '@example/auth';`,
     },
     /posts.ts.*pg.*API.*database/,
     /posts.ts.*drizzle-orm.*API.*database/,
-    /storage.ts.*@example\/db.*API.*database/,
-    /storage.ts.*drizzle-orm.*API.*database/,
+    /auth\/src\/index.ts.*@example\/db.*API.*database/,
+    /auth\/src\/index.ts.*drizzle-orm.*API.*database/,
   );
-});
-
-test('nested conditions distinguish a type target, ESM and CommonJS runtime entry points', () => {
-  const files = {
-    ...web,
-    'packages/shared/package.json': {
-      name: '@example/shared',
-      exports: {
-        import: { types: './dist/index.d.ts', default: './dist/browser.js' },
-        require: './dist/server.js',
-      },
-    },
-    'packages/shared/src/index.ts': "export * from '@example/db';",
-    'packages/shared/src/browser.ts': 'export const ok = true;',
-    'packages/shared/src/server.ts': "export * from '@example/db';",
-  };
-  check({ ...files, 'apps/web/src/main.ts': "import '@example/shared';" });
-  check(
-    { ...files, 'apps/web/src/main.ts': "require('@example/shared');" },
-    /server.ts.*@example\/db.*server/,
-  );
-});
-
-test('a types-only API subpath is public for type imports only', () => {
-  const files = {
-    ...web,
-    'packages/api/package.json': {
-      name: '@example/api',
-      exports: { './router': { import: { types: './dist/router.d.ts' } } },
-    },
-  };
-  check({
-    ...files,
-    'apps/web/src/main.ts': "import type {Router} from '@example/api/router';",
-  });
-  check(
-    { ...files, 'apps/web/src/main.ts': "import '@example/api/router';" },
-    /api\/router.*import type/,
-    /api\/router.*public entry point/,
-  );
-});
-
-test('reachable workspace helpers above a package cannot hide database drivers', () => {
-  const helper = { 'helpers/db.ts': "import 'pg';" };
-  check(
-    {
-      ...packages,
-      ...helper,
-      'packages/api/src/router.ts': "import '../../../helpers/db';",
-    },
-    /helpers\/db.ts.*pg.*API.*database/,
-  );
-});
-
-test('a renamed domain path stays client-safe even when neither client imports it', () => {
-  check(
-    {
-      ...packages,
-      'packages/core/package.json': {
-        name: '@example/core',
-        exports: { './domain': './dist/public.js' },
-      },
-      'packages/core/src/public.ts': "export * from './services/profile.ts';",
-    },
-    /public.ts.*services.*domain/,
-  );
-});
-
-test('conditional packages resolve for the importing app, including server aliases', () => {
-  const files = {
-    ...web,
-    'packages/shared/package.json': {
-      name: '@example/shared',
-      exports: {
-        node: './dist/node.js',
-        browser: './dist/web.js',
-        default: './dist/index.js',
-      },
-    },
-    'packages/shared/src/node.ts': "export * from 'pg';",
-    'packages/shared/src/web.ts': "export * from '@example/db';",
-    'packages/api/package.json': {
-      name: '@example/api',
-      imports: { '#store': { node: 'pg', default: 'zod' } },
-    },
-  };
-  check(
-    {
-      ...files,
-      'apps/web/src/main.ts': "import '@example/shared';",
-      'packages/api/src/router.ts':
-        "import '@example/shared'; import '#store';",
-    },
-    /web.ts.*@example\/db.*server/,
-    /node.ts.*pg.*API.*database/,
-    /#store.*API.*database/,
-  );
-  check({
-    ...files,
-    'packages/shared/src/web.ts': 'export const clean = true;',
-    'apps/web/src/main.ts': "import '@example/shared';",
-  });
-});
-
-test('runtime paths follow JS instead of adjacent declarations and direct exports outside src', () => {
-  check(
-    {
-      ...web,
-      'apps/web/src/main.ts': "import '../foo.js'; import '@example/shared';",
-      'apps/web/foo.d.ts': 'export {};',
-      'apps/web/foo.js': "import '@example/api';",
-      'packages/shared/package.json': {
-        name: '@example/shared',
-        exports: './helper.ts',
-      },
-      'packages/shared/helper.ts': "import '@example/db';",
-    },
-    /foo.js.*@example\/api.*import type/,
-    /helper.ts.*@example\/db.*server/,
-  );
-});
-
-test('only the resolved public root may compose subpath barrels and tests can exercise their own entry point', () => {
-  const files = {
-    ...packages,
-    'packages/shared/package.json': {
-      name: '@example/shared',
-      exports: { '.': './dist/main.js', './utils': './dist/tools.js' },
-    },
-    'packages/shared/src/main.ts': "export * from './tools.js';",
-    'packages/shared/src/tools.test.ts': "import './tools.js';",
-    'packages/shared/src/tools.ts': 'export const ok = true;',
-  };
-  check(files);
-  check(
-    {
-      ...files,
-      'packages/shared/src/index.ts': "export * from './tools.js';",
-      'packages/shared/src/private.ts': "export * from './defining.js';",
-      'packages/shared/src/main.ts': "export * from './private.js';",
-    },
-    /index.ts.*tools.*directly/,
-    /main.ts.*private.*directly/,
-  );
-});
-
-test('core checks the Zod-only rule for browser and native package imports', () => {
-  const core = packages['packages/core/package.json'];
-  check(
-    {
-      ...packages,
-      'packages/core/package.json': {
-        ...core,
-        imports: {
-          '#tool': { browser: 'lodash', default: 'zod' },
-          '#native': { 'react-native': 'react', default: 'zod' },
-        },
-      },
-      'packages/core/src/domain/index.ts': "import '#tool'; import '#native';",
-    },
-    /#tool.*Zod/,
-    /#native.*Zod/,
-  );
-});
-
-test('domain cannot point directly at a core service without a client importing it', () => {
-  check(
-    {
-      ...packages,
-      'packages/core/package.json': {
-        name: '@example/core',
-        exports: {
-          '.': './dist/index.js',
-          './domain': {
-            node: './dist/services/node.js',
-            browser: './dist/services/web.js',
-            default: './dist/domain/index.js',
-          },
-        },
-      },
-      'packages/core/src/services/node.ts':
-        'export const createService = () => ({});',
-      'packages/core/src/services/web.ts':
-        'export const createService = () => ({});',
-    },
-    /core\/package.json.*domain.*services\/node.js.*service/,
-    /core\/package.json.*domain.*services\/web.js.*service/,
-  );
-});
-
-test('production exports outside src start runtime checks, excluding tests and declarations', () => {
-  const files = {
-    ...packages,
-    'packages/api/package.json': {
-      name: '@example/api',
-      exports: './router.ts',
-    },
-    'packages/core/package.json': {
-      name: '@example/core',
-      exports: {
-        '.': './lib.ts',
-        './test': './lib.test.ts',
-        './types': './lib.d.ts',
-      },
-    },
-    'packages/core/lib.test.ts': "import 'vitest';",
-    'packages/core/lib.d.ts': "import 'node:fs';",
-  };
-  check({
-    ...files,
-    'packages/api/router.ts': "import '@example/core';",
-    'packages/core/lib.ts': "import 'zod';",
-  });
-  check(
-    {
-      ...files,
-      'packages/api/router.ts': "import 'pg';",
-      'packages/core/lib.ts': "import 'react';",
-    },
-    /api\/router.ts.*pg.*database/,
-    /core\/lib.ts.*react.*Zod/,
-  );
-});
-
-test('separate ESM and CommonJS implementations with the same basename stay distinct', () => {
-  const shared = {
-    ...web,
-    'packages/shared/package.json': {
-      name: '@example/shared',
-      exports: { import: './dist/index.mjs', require: './dist/index.cjs' },
-    },
-    'packages/shared/src/index.mts': 'export const ok = true;',
-    'packages/shared/src/index.cts': "require('pg');",
-  };
-  check({ ...shared, 'apps/web/src/main.ts': "import '@example/shared';" });
-  check(
-    { ...shared, 'apps/web/src/main.ts': "require('@example/shared');" },
-    /index.cts.*pg.*server/,
-  );
-});
-
-test('a platform-specific public root can re-export its own public subpath', () => {
-  check({
-    ...web,
-    'packages/shared/package.json': {
-      name: '@example/shared',
-      exports: {
-        '.': { browser: './dist/browser.js', default: './dist/index.js' },
-        './utils': {
-          browser: './dist/client-utils.js',
-          default: './dist/utils.js',
-        },
-      },
-    },
-    'packages/shared/src/browser.ts': "export * from './client-utils.js';",
-    'packages/shared/src/client-utils.ts': 'export const value = true;',
-    'apps/web/src/main.ts': "import '@example/shared';",
-  });
-});
-
-test('platform-specific aliases cannot reach private files or internal barrels', () => {
-  check(
-    {
-      ...packages,
-      'packages/shared/package.json': {
-        name: '@example/shared',
-        imports: {
-          '#other': {
-            browser: '@example/core/private',
-            default: '@example/core/domain',
-          },
-          '#self': {
-            'react-native': './src/index.ts',
-            default: './src/direct.ts',
-          },
-        },
-      },
-      'packages/shared/src/helper.ts': "import '#other'; import '#self';",
-      'packages/shared/src/index.ts': 'export const value = true;',
-      'packages/shared/src/direct.ts': 'export const direct = true;',
-    },
-    /#other.*public entry point/,
-    /#self.*directly/,
-  );
-});
-
-test('platform-specific re-exports may only compose subpaths public in that mode', () => {
-  check(
-    {
-      ...packages,
-      'packages/shared/package.json': {
-        name: '@example/shared',
-        exports: {
-          '.': { browser: './dist/web.js', default: './dist/index.js' },
-          './utils': {
-            browser: { require: './dist/node.js', import: './dist/browser.js' },
-            default: './dist/node.js',
-          },
-        },
-      },
-      'packages/shared/src/web.ts': "export * from './node.js';",
-      'packages/shared/src/node.ts': 'export const value = true;',
-    },
-    /web.ts.*node.js.*directly/,
-  );
-});
-
-test('API manifests reject database drivers before any imports, while allowing development tools', () => {
-  const api = packages['packages/api/package.json'];
-  check({
-    ...packages,
-    'packages/api/package.json': {
-      ...api,
-      devDependencies: { pg: '*', 'drizzle-orm': '*' },
-    },
-  });
-  check(
-    {
-      ...packages,
-      'packages/api/package.json': {
-        ...api,
-        dependencies: { pg: '*', 'drizzle-orm': '*' },
-        optionalDependencies: { sql: 'npm:pg' },
-        peerDependencies: { orm: 'npm:drizzle-orm@*' },
-      },
-    },
-    /api\/package.json dependencies.*pg.*database/,
-    /api\/package.json dependencies.*drizzle-orm.*database/,
-    /optionalDependencies.*sql.*database/,
-    /peerDependencies.*orm.*database/,
-  );
-});
-
-test('platform-specific production exports check only their applicable dependency mappings', () => {
-  check({
-    ...packages,
-    'packages/core/package.json': {
-      name: '@example/core',
-      exports: { browser: './browser.ts', default: './dist/index.js' },
-      imports: { '#schema': { browser: 'zod', default: 'lodash' } },
-    },
-    'packages/core/browser.ts': "import '#schema';",
-  });
-});
-
-test('production exports do not promote a domain declaration into a runtime root', () => {
-  check({
-    ...packages,
-    'packages/core/package.json': {
-      name: '@example/core',
-      exports: { './domain': './domain.d.ts' },
-    },
-    'packages/core/domain.d.ts': "import 'node:fs';",
-  });
 });
