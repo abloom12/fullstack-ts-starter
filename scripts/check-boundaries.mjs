@@ -21,7 +21,8 @@ function report(location, dependency, rule) {
 }
 
 const coreRule = 'Core may depend only on Zod at runtime';
-const apiRule = 'API must use services instead of the database package';
+const apiRule =
+  'API must use services instead of the database package or drivers';
 using parser = new API();
 
 function belongsTo(path, root) {
@@ -40,10 +41,12 @@ const serverModules = [
 ];
 
 // Source and compiled paths represent the same module in this workspace.
+// Keep ESM (.mts/.mjs) separate from CommonJS (.cts/.cjs).
 function moduleId(path) {
   return path
     .replace('/dist/', '/src/')
-    .replace(/\.[cm]?[jt]sx?$/, '')
+    .replace(/\.([cm])ts$/, '.$1js')
+    .replace(/\.[jt]sx?$/, '')
     .replace(/\/(index)?$/, '');
 }
 
@@ -86,15 +89,30 @@ function entryTarget(...args) {
   return file && moduleId(file);
 }
 
+const coreName = workspace.get('packages/core')?.name;
 const platforms = ['node', 'browser', 'react-native'];
-const publicBarrels = new Set();
+const exportModes = new Map();
 const sourceFile = /\.[cm]?[jt]sx?$/;
 for (const [name, entry] of entries) {
   for (const platform of platforms) {
     for (const mode of ['import', 'require']) {
       const file = entryFile(name, platform, mode);
       if (!file) continue;
-      publicBarrels.add(moduleId(file));
+      const id = moduleId(file);
+      const modes = exportModes.get(id) ?? {};
+      (modes[platform] ??= new Set()).add(mode);
+      exportModes.set(id, modes);
+      if (
+        name === coreName + '/domain' &&
+        (belongsTo(id, 'packages/core/src/services') ||
+          id === entryTarget(coreName, platform, mode))
+      ) {
+        report(
+          'packages/core/package.json exports',
+          `./domain → ${file}`,
+          'The domain entry point must not expose core services',
+        );
+      }
       if (
         belongsTo(file, entry.dir) &&
         !belongsTo(file, entry.dir + '/dist') &&
@@ -105,7 +123,12 @@ for (const [name, entry] of entries) {
     }
   }
 }
-const barrels = new Set(publicBarrels);
+function appliesTo(id, platform) {
+  const modes = exportModes.get(id);
+  return !modes || !!modes[platform];
+}
+
+const barrels = new Set(exportModes.keys());
 const internalImports = [];
 const runtimeImports = new Map();
 const webModules = new Set();
@@ -113,7 +136,6 @@ const mobileModules = new Set();
 const coreModules = new Set();
 const apiModules = new Set();
 
-const coreName = workspace.get('packages/core')?.name;
 function clientRule({ name, owner, target, dir, mode }, platform) {
   const service = belongsTo(target, 'packages/core/src/services');
   if (dir === 'packages/core' && service)
@@ -288,7 +310,8 @@ function checkDependencies(dir, manifest) {
       }
       if (
         dir === 'packages/api' &&
-        dependency === workspace.get('packages/db')?.name
+        (dependency === workspace.get('packages/db')?.name ||
+          (field !== 'devDependencies' && databaseDrivers.includes(dependency)))
       ) {
         report(`${dir}/package.json ${field}`, `${name} (${version})`, apiRule);
       }
@@ -298,46 +321,19 @@ function checkDependencies(dir, manifest) {
   return aliases;
 }
 
-function recordRuntimeImports(context, file, item, resolved, edges) {
-  const { dir, platform, files } = context;
-  // A shared package can resolve the same import differently for each app.
-  const conditional =
-    dir.startsWith('packages/') &&
-    (entries.has(resolved.name) || item.specifier.startsWith('#'));
-  for (const runtime of conditional ? platforms : [platform]) {
-    const dependency =
-      runtime === platform
-        ? resolved
-        : resolveImport(context, file, item, runtime);
-    edges.push({
-      dir,
-      ...item,
-      ...dependency,
-      platform: conditional ? runtime : undefined,
-    });
-    const { localFile, owner } = dependency;
-    if (
-      localFile &&
-      (!owner || owner === dir) &&
-      !localFile.startsWith('../') &&
-      !localFile.includes('node_modules/') &&
-      sourceFile.test(localFile)
-    ) {
-      files.add(localFile);
-    }
-  }
-}
-
-function checkImport(context, file, item, resolved) {
-  const { dir, platform } = context;
+function checkImport(dir, file, item, resolved, platform) {
   const { owner, target, resolvedByPath } = resolved;
   const { specifier, location, mode, reexport } = item;
   if (owner === dir) {
     const root = entryTarget(workspace.get(dir).name, platform, mode);
-    const test = file.match(/^(.*)\.(?:test|spec)\.[cm]?[jt]sx?$/);
+    const subject = file.replace(/\.(?:test|spec)(?=\.[cm]?[jt]sx?$)/, '');
     const composing = reexport && moduleId(file) === root;
-    const entryTest = test && moduleId(test[1]) === target;
-    if (resolvedByPath && publicBarrels.has(target) && (composing || entryTest))
+    const entryTest = subject !== file && moduleId(subject) === target;
+    if (
+      resolvedByPath &&
+      (composing || entryTest) &&
+      exportModes.get(target)?.[platform]?.has(mode)
+    )
       return;
     internalImports.push({ resolvedByPath, target, location, specifier });
   } else if (dir === 'packages/api' && owner === 'packages/db') {
@@ -363,7 +359,11 @@ const clientPlatforms = {
 };
 for (const [dir, manifest] of workspace) {
   using resolver = pathResolver(dir);
-  const platform = clientPlatforms[dir] ?? 'node';
+  const supported = clientPlatforms[dir]
+    ? [clientPlatforms[dir]]
+    : dir.startsWith('apps/')
+      ? ['node']
+      : platforms;
   const aliases = checkDependencies(dir, manifest);
   const files = new Set(
     globSync(dir + '/src/**/*.{ts,tsx,js,jsx,mts,cts,mjs,cjs}').map((path) =>
@@ -374,20 +374,36 @@ for (const [dir, manifest] of workspace) {
     if (entry.dir !== dir) continue;
     for (const file of entry.files) files.add(file);
   }
-  const context = { dir, platform, resolver, aliases, files };
+  // Seed production sources and explicit exports before following local helpers.
+  for (const file of files) {
+    if (!/\.(?:test|spec|d)\.[cm]?[jt]sx?$|\/__tests__\//.test(file)) {
+      roots.get(dir)?.add(moduleId(file));
+    }
+  }
+  const context = { dir, resolver, aliases };
   for (const file of files) {
     const id = moduleId(file);
     const edges = runtimeImports.get(id) ?? [];
     runtimeImports.set(id, edges);
-    const development = /\.(?:test|spec|d)\.[cm]?[jt]sx?$|\/__tests__\//.test(
-      file,
-    );
-    if (!development && belongsTo(file, dir + '/src')) roots.get(dir)?.add(id);
     for (const item of readImports(file)) {
-      const resolved = resolveImport(context, file, item, platform);
-      checkImport(context, file, item, resolved);
-      if (!item.typeOnly)
-        recordRuntimeImports(context, file, item, resolved, edges);
+      for (const platform of supported) {
+        const resolved = resolveImport(context, file, item, platform);
+        if (appliesTo(id, platform)) {
+          checkImport(dir, file, item, resolved, platform);
+        }
+        if (item.typeOnly) continue;
+        edges.push({ dir, platform, ...item, ...resolved });
+        const { localFile, owner } = resolved;
+        if (
+          localFile &&
+          (!owner || owner === dir) &&
+          !localFile.startsWith('../') &&
+          !localFile.includes('node_modules/') &&
+          sourceFile.test(localFile)
+        ) {
+          files.add(localFile);
+        }
+      }
     }
   }
 }
@@ -404,12 +420,13 @@ for (const { resolvedByPath, target, location, specifier } of internalImports) {
 
 // Set iteration visits newly reached modules once, including in cycles.
 function checkRuntime(roots, platform, ruleFor) {
-  for (const id of roots) {
+  const reachable = new Set([...roots].filter((id) => appliesTo(id, platform)));
+  for (const id of reachable) {
     for (const edge of runtimeImports.get(id) ?? []) {
-      if (edge.platform && edge.platform !== platform) continue;
+      if (edge.platform !== platform) continue;
       const rule = ruleFor(edge, platform);
       if (rule) report(edge.location, edge.specifier, rule);
-      else if (edge.owner || edge.localFile) roots.add(edge.target);
+      else if (edge.owner || edge.localFile) reachable.add(edge.target);
     }
   }
 }
@@ -418,7 +435,7 @@ for (const [client, platform] of Object.entries(clientPlatforms)) {
   const modules = roots.get(client);
   for (const mode of ['import', 'require']) {
     const domain = entryTarget(coreName + '/domain', platform, mode);
-    if (domain) modules.add(domain);
+    if (coreModules.has(domain)) modules.add(domain);
   }
   checkRuntime(modules, platform, clientRule);
 }
@@ -429,8 +446,10 @@ checkRuntime(apiModules, 'node', ({ owner, name }) => {
   )
     return apiRule;
 });
-checkRuntime(coreModules, 'node', ({ owner, name }) => {
-  if (owner !== 'packages/core' && !belongsTo(name, 'zod')) return coreRule;
-});
+for (const platform of platforms) {
+  checkRuntime(coreModules, platform, ({ owner, name }) => {
+    if (owner !== 'packages/core' && !belongsTo(name, 'zod')) return coreRule;
+  });
+}
 
 for (const message of diagnostics) console.error(message);

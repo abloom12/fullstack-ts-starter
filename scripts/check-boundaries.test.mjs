@@ -645,3 +645,213 @@ test('only the resolved public root may compose subpath barrels and tests can ex
     /main.ts.*private.*directly/,
   );
 });
+
+test('core checks the Zod-only rule for browser and native package imports', () => {
+  const core = packages['packages/core/package.json'];
+  check(
+    {
+      ...packages,
+      'packages/core/package.json': {
+        ...core,
+        imports: {
+          '#tool': { browser: 'lodash', default: 'zod' },
+          '#native': { 'react-native': 'react', default: 'zod' },
+        },
+      },
+      'packages/core/src/domain/index.ts': "import '#tool'; import '#native';",
+    },
+    /#tool.*Zod/,
+    /#native.*Zod/,
+  );
+});
+
+test('domain cannot point directly at a core service without a client importing it', () => {
+  check(
+    {
+      ...packages,
+      'packages/core/package.json': {
+        name: '@example/core',
+        exports: {
+          '.': './dist/index.js',
+          './domain': {
+            node: './dist/services/node.js',
+            browser: './dist/services/web.js',
+            default: './dist/domain/index.js',
+          },
+        },
+      },
+      'packages/core/src/services/node.ts':
+        'export const createService = () => ({});',
+      'packages/core/src/services/web.ts':
+        'export const createService = () => ({});',
+    },
+    /core\/package.json.*domain.*services\/node.js.*service/,
+    /core\/package.json.*domain.*services\/web.js.*service/,
+  );
+});
+
+test('production exports outside src start runtime checks, excluding tests and declarations', () => {
+  const files = {
+    ...packages,
+    'packages/api/package.json': {
+      name: '@example/api',
+      exports: './router.ts',
+    },
+    'packages/core/package.json': {
+      name: '@example/core',
+      exports: {
+        '.': './lib.ts',
+        './test': './lib.test.ts',
+        './types': './lib.d.ts',
+      },
+    },
+    'packages/core/lib.test.ts': "import 'vitest';",
+    'packages/core/lib.d.ts': "import 'node:fs';",
+  };
+  check({
+    ...files,
+    'packages/api/router.ts': "import '@example/core';",
+    'packages/core/lib.ts': "import 'zod';",
+  });
+  check(
+    {
+      ...files,
+      'packages/api/router.ts': "import 'pg';",
+      'packages/core/lib.ts': "import 'react';",
+    },
+    /api\/router.ts.*pg.*database/,
+    /core\/lib.ts.*react.*Zod/,
+  );
+});
+
+test('separate ESM and CommonJS implementations with the same basename stay distinct', () => {
+  const shared = {
+    ...web,
+    'packages/shared/package.json': {
+      name: '@example/shared',
+      exports: { import: './dist/index.mjs', require: './dist/index.cjs' },
+    },
+    'packages/shared/src/index.mts': 'export const ok = true;',
+    'packages/shared/src/index.cts': "require('pg');",
+  };
+  check({ ...shared, 'apps/web/src/main.ts': "import '@example/shared';" });
+  check(
+    { ...shared, 'apps/web/src/main.ts': "require('@example/shared');" },
+    /index.cts.*pg.*server/,
+  );
+});
+
+test('a platform-specific public root can re-export its own public subpath', () => {
+  check({
+    ...web,
+    'packages/shared/package.json': {
+      name: '@example/shared',
+      exports: {
+        '.': { browser: './dist/browser.js', default: './dist/index.js' },
+        './utils': {
+          browser: './dist/client-utils.js',
+          default: './dist/utils.js',
+        },
+      },
+    },
+    'packages/shared/src/browser.ts': "export * from './client-utils.js';",
+    'packages/shared/src/client-utils.ts': 'export const value = true;',
+    'apps/web/src/main.ts': "import '@example/shared';",
+  });
+});
+
+test('platform-specific aliases cannot reach private files or internal barrels', () => {
+  check(
+    {
+      ...packages,
+      'packages/shared/package.json': {
+        name: '@example/shared',
+        imports: {
+          '#other': {
+            browser: '@example/core/private',
+            default: '@example/core/domain',
+          },
+          '#self': {
+            'react-native': './src/index.ts',
+            default: './src/direct.ts',
+          },
+        },
+      },
+      'packages/shared/src/helper.ts': "import '#other'; import '#self';",
+      'packages/shared/src/index.ts': 'export const value = true;',
+      'packages/shared/src/direct.ts': 'export const direct = true;',
+    },
+    /#other.*public entry point/,
+    /#self.*directly/,
+  );
+});
+
+test('platform-specific re-exports may only compose subpaths public in that mode', () => {
+  check(
+    {
+      ...packages,
+      'packages/shared/package.json': {
+        name: '@example/shared',
+        exports: {
+          '.': { browser: './dist/web.js', default: './dist/index.js' },
+          './utils': {
+            browser: { require: './dist/node.js', import: './dist/browser.js' },
+            default: './dist/node.js',
+          },
+        },
+      },
+      'packages/shared/src/web.ts': "export * from './node.js';",
+      'packages/shared/src/node.ts': 'export const value = true;',
+    },
+    /web.ts.*node.js.*directly/,
+  );
+});
+
+test('API manifests reject database drivers before any imports, while allowing development tools', () => {
+  const api = packages['packages/api/package.json'];
+  check({
+    ...packages,
+    'packages/api/package.json': {
+      ...api,
+      devDependencies: { pg: '*', 'drizzle-orm': '*' },
+    },
+  });
+  check(
+    {
+      ...packages,
+      'packages/api/package.json': {
+        ...api,
+        dependencies: { pg: '*', 'drizzle-orm': '*' },
+        optionalDependencies: { sql: 'npm:pg' },
+        peerDependencies: { orm: 'npm:drizzle-orm@*' },
+      },
+    },
+    /api\/package.json dependencies.*pg.*database/,
+    /api\/package.json dependencies.*drizzle-orm.*database/,
+    /optionalDependencies.*sql.*database/,
+    /peerDependencies.*orm.*database/,
+  );
+});
+
+test('platform-specific production exports check only their applicable dependency mappings', () => {
+  check({
+    ...packages,
+    'packages/core/package.json': {
+      name: '@example/core',
+      exports: { browser: './browser.ts', default: './dist/index.js' },
+      imports: { '#schema': { browser: 'zod', default: 'lodash' } },
+    },
+    'packages/core/browser.ts': "import '#schema';",
+  });
+});
+
+test('production exports do not promote a domain declaration into a runtime root', () => {
+  check({
+    ...packages,
+    'packages/core/package.json': {
+      name: '@example/core',
+      exports: { './domain': './domain.d.ts' },
+    },
+    'packages/core/domain.d.ts': "import 'node:fs';",
+  });
+});
