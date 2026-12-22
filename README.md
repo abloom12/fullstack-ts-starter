@@ -72,7 +72,8 @@ signing native binaries.
 | `pnpm build`                           | Build the API, server and web client and export mobile                |
 | `pnpm check`                           | Run [workspace checks](docs/development.md) after installing Chromium |
 | `pnpm format:check` / `pnpm format`    | Check or apply Oxfmt formatting                                       |
-| `pnpm lint` / `pnpm lint:fix`          | Run type-aware Oxlint or apply available fixes                        |
+| `pnpm lint` / `pnpm lint:fix`          | Check boundaries and run type-aware Oxlint or apply Oxlint fixes      |
+| `pnpm check:boundaries`                | Check package dependencies and source imports                         |
 | `pnpm typecheck`                       | Check TypeScript including test files                                 |
 | `pnpm test`                            | Run unit and component tests                                          |
 | `pnpm test:watch`                      | Watch tests for changes                                               |

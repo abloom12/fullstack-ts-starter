@@ -15,7 +15,8 @@ Add `--with-deps` to the Playwright install on Linux hosts missing browser
 libraries. Repeat the browser install after Playwright upgrades. GitHub Actions
 runs the same checks on pull requests and pushes to the default branch.
 
-`pnpm check` checks formatting, removes old build outputs and asks Turbo to
+`pnpm check` checks formatting and package boundaries, runs the boundary
+tests, removes old build outputs and asks Turbo to
 lint, type-check, test and build the workspace. Playwright starts the compiled
 server on port 4174 and the Vite preview on 4173. Override these ports with
 `E2E_SERVER_PORT` and `E2E_WEB_PORT` respectively. Export `MAILPIT_UI_PORT`
@@ -34,6 +35,23 @@ a registered account, invalid settings and a database outage. It leaves the
 services running for Playwright. The final [deployment smoke
 test](deployment.md#smoke-test) builds and tests both images using a
 separate disposable database.
+
+## Package boundaries
+
+Run `pnpm check:boundaries` for a quick check of
+[ADR 0004](adr/0004-keep-business-rules-in-core.md). It checks manifests and
+literal imports, re-exports, dynamic imports and `require` calls under each
+app and package's `src` directory. It does not inspect built bundles or
+resolve computed module names. Run `pnpm test:boundaries` to exercise the
+rules in temporary workspaces.
+
+- Within a package, import from the defining file. A root entry point can
+  re-export the domain entry point and an entry point test can exercise it.
+- Keep database access behind services in the API. Core can use Zod at
+  runtime and development tools in tests.
+- In web and mobile, import shared values from `@acme/core/domain` and use
+  `import type { AppRouter } from '@acme/api'`. With `verbatimModuleSyntax`,
+  `import { type AppRouter }` can still load the API at runtime.
 
 ## Parallel Git worktrees
 
