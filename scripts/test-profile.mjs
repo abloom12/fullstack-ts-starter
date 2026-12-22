@@ -17,12 +17,24 @@ async function request(path, data, cookie = '') {
   });
 }
 
-async function verify() {
+async function latestMessage() {
+  const search = await fetch(mailpit + '/api/v1/search?query=to:' + email);
+  assert.equal(search.status, 200);
+  return (await search.json()).messages[0]?.ID;
+}
+
+async function register() {
+  // Mailpit keeps earlier messages when the same email is reused after reset.
+  const previous = await latestMessage();
+  const signup = await request('auth/sign-up/email', {
+    ...credentials,
+    name: 'Original',
+  });
+  assert.equal(signup.status, 200);
   for (let attempt = 0; attempt < 50; attempt++) {
-    const search = await fetch(mailpit + '/api/v1/search?query=to:' + email);
-    const [message] = (await search.json()).messages;
-    if (message) {
-      const response = await fetch(mailpit + '/api/v1/message/' + message.ID);
+    const id = await latestMessage();
+    if (id && id !== previous) {
+      const response = await fetch(mailpit + '/api/v1/message/' + id);
       const { Text } = await response.json();
       const link = new URL(Text.match(/https?:\/\/[^\s\]]+/)[0]);
       assert.equal(link.origin, origin);
@@ -35,30 +47,39 @@ async function verify() {
   assert.fail('No verification email for ' + email);
 }
 
-if (action === 'save') {
-  const signup = await request('auth/sign-up/email', {
-    ...credentials,
-    name: 'Original',
-  });
-  assert.equal(signup.status, 200);
-  await verify();
+async function signIn() {
+  const login = await request('auth/sign-in/email', credentials);
+  assert.equal(login.status, 200);
+  const { user } = await login.json();
+  assert.ok(user.id);
+  const cookie = login.headers
+    .getSetCookie()
+    .map((value) => value.split(';')[0])
+    .join('; ');
+  return { id: user.id, cookie };
 }
 
-const login = await request('auth/sign-in/email', credentials);
-if (action === 'removed') {
-  assert.equal(login.status, 401);
-  assert.equal((await login.json()).code, 'INVALID_EMAIL_OR_PASSWORD');
-  process.exit(0);
+async function checkProfile(cookie) {
+  const profile = await request('trpc/profile.get', undefined, cookie);
+  assert.equal(profile.status, 200);
+  assert.partialDeepStrictEqual((await profile.json()).result.data, {
+    name,
+    email,
+  });
 }
-assert.equal(login.status, 200);
-const cookie = login.headers
-  .getSetCookie()
-  .map((value) => value.split(';')[0])
-  .join('; ');
+
 if (action === 'save') {
+  await register();
+  const { id, cookie } = await signIn();
   const update = await request('trpc/profile.update', { name }, cookie);
   assert.equal(update.status, 200);
+  await checkProfile(cookie);
+  console.log(id);
+} else if (action === 'read') {
+  const { cookie } = await signIn();
+  await checkProfile(cookie);
+} else {
+  const login = await request('auth/sign-in/email', credentials);
+  assert.equal(login.status, 401);
+  assert.equal((await login.json()).code, 'INVALID_EMAIL_OR_PASSWORD');
 }
-const profile = await request('trpc/profile.get', undefined, cookie);
-assert.equal(profile.status, 200);
-assert.deepEqual((await profile.json()).result.data, { name, email });

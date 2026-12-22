@@ -31,25 +31,43 @@ BETTER_AUTH_SECRET=$(node -p 'crypto.randomBytes(32).toString("hex")')
 export BETTER_AUTH_SECRET
 
 server=
+stop_server() {
+  if [ -n "$server" ]; then
+    kill "$server" || true
+    wait "$server" || true
+    server=
+  fi
+}
 cleanup() {
-  if [ -n "$server" ]; then kill "$server" || true; fi
+  stop_server
   docker compose -p "$project" -f docker-compose.yml down --volumes
 }
 trap cleanup EXIT
 trap 'exit 1' INT TERM HUP
 
+reset_and_start() {
+  pnpm db:reset
+  sh scripts/check-migrations.sh
+  NODE_ENV=test node --env-file=apps/server/.env.example apps/server/src/index.ts &
+  server=$!
+  curl --retry 10 --retry-connrefused -fsS "$BETTER_AUTH_URL/health/ready"
+  kill -0 "$server"
+}
+
 pnpm exec turbo run build --filter='./packages/*'
-pnpm infra:up
+email="$(node -p 'crypto.randomUUID()')@example.com"
+
+# Reset must build an empty database, then replace a populated one.
+reset_and_start
+original=$(node scripts/test-profile.mjs save "$email")
+stop_server
+reset_and_start
+node scripts/test-profile.mjs removed "$email"
+replacement=$(node scripts/test-profile.mjs save "$email")
+test -n "$original"
+test -n "$replacement"
+test "$original" != "$replacement"
+
+# An unrecorded schema would collide with the committed CREATE TABLE statements.
 pnpm db:migrate
 sh scripts/check-migrations.sh
-NODE_ENV=test node --env-file=apps/server/.env.example apps/server/src/index.ts &
-server=$!
-curl --retry 10 --retry-connrefused -fsS "$BETTER_AUTH_URL/health/ready"
-kill -0 "$server"
-email="$(node -p 'crypto.randomUUID()')@example.com"
-node scripts/test-profile.mjs save "$email"
-
-pnpm db:reset
-sh scripts/check-migrations.sh
-node scripts/test-profile.mjs removed "$email"
-node scripts/test-profile.mjs save "$(node -p 'crypto.randomUUID()')@example.com"

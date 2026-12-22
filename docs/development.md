@@ -39,10 +39,13 @@ for Playwright.
 
 Run `pnpm test:reset` separately to check a clean rebuild. It runs
 `pnpm db:reset` in a disposable Compose project with its own ports and
-volume, checks that old data is gone and saves a new account and profile.
-It removes the test services and volume on exit. Start with a clean
-`packages/db/drizzle` directory. The check fails if SQL or metadata
-differs from Git, including new untracked files.
+volume, first on an empty database and then after saving a profile. The
+old credentials must fail and the same email must work for a new user
+with a different ID. It checks that migrations can run again after the
+new profile is saved and removes the test services and volume on exit.
+
+Start both checks with a clean `packages/db/drizzle` directory. They fail
+if SQL or metadata differs from Git, including new untracked files.
 
 The final [deployment smoke
 test](deployment.md#smoke-test) builds and tests both images using a
