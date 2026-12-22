@@ -1,6 +1,6 @@
-import { globSync, readFileSync } from 'node:fs';
+import { existsSync, globSync, readFileSync } from 'node:fs';
 import { isBuiltin } from 'node:module';
-import { posix, sep } from 'node:path';
+import { posix, sep, resolve, relative } from 'node:path';
 
 import * as ts from 'typescript/ast';
 import { API } from 'typescript/sync';
@@ -27,10 +27,10 @@ function belongsTo(path, root) {
   return path === root || path.startsWith(root + '/');
 }
 
+const databaseDrivers = ['pg', 'drizzle-orm'];
 const serverModules = [
   '@trpc/server',
-  'drizzle-orm',
-  'pg',
+  ...databaseDrivers,
   'fastify',
   '@fastify',
   'nodemailer',
@@ -46,10 +46,42 @@ function moduleId(path) {
     .replace(/\/(index)?$/, '');
 }
 
+function conditionalTarget(value, mode) {
+  if (typeof value === 'string') return value;
+  for (const [condition, branch] of Object.entries(value ?? {})) {
+    if (condition === mode || condition === 'default' || Array.isArray(value)) {
+      const target = conditionalTarget(branch, mode);
+      if (target) return target;
+    }
+  }
+}
+
+// Normalize shorthand and subpath exports once, before inspecting any importer.
+const entries = new Map();
+for (const [dir, manifest] of workspace) {
+  const value = manifest.exports ?? manifest.main ?? './dist/index.js';
+  const exports = Object.keys(value).some((key) => key.startsWith('.'))
+    ? value
+    : { '.': value };
+  for (const [key, value] of Object.entries(exports)) {
+    const targets = {};
+    for (const mode of ['import', 'require', 'types']) {
+      const path = conditionalTarget(value, mode);
+      if (path) targets[mode] = moduleId(join(dir, path));
+    }
+    entries.set(manifest.name + key.slice(1), targets);
+  }
+}
+
+const barrels = new Set([...entries.values()].flatMap(Object.values));
+const internalImports = [];
 const runtimeImports = new Map();
 const clientModules = new Set();
+const coreModules = new Set();
+const apiModules = new Set();
 
-function clientRule({ name, owner, target, dir }) {
+const coreName = workspace.get('packages/core')?.name;
+function clientRule({ name, owner, target, dir, mode }) {
   if (
     dir === 'packages/core' &&
     belongsTo(target, 'packages/core/src/services')
@@ -59,7 +91,9 @@ function clientRule({ name, owner, target, dir }) {
   if (
     dir !== owner &&
     owner === 'packages/core' &&
-    name !== workspace.get('packages/core')?.name + '/domain'
+    (name !== coreName + '/domain' ||
+      target === entries.get(coreName)?.[mode] ||
+      belongsTo(target, 'packages/core/src/services'))
   ) {
     return 'Client runtime code must use the core /domain entry point';
   }
@@ -82,63 +116,118 @@ function clientRule({ name, owner, target, dir }) {
 
 function dependencyName(dir, name, version) {
   const path = version.match(/^(?:workspace|link|file):(\..*)$/);
-  if (path) return workspace.get(join(dir, path[1]))?.name ?? name;
-  return version.match(/^(?:workspace|npm):(.+)@/)?.[1] ?? name;
+  if (path) return workspace.get(join(dir, path[1], '.'))?.name ?? name;
+  return (
+    version.match(/^npm:((?:@[^/]+\/)?[^@]+)/)?.[1] ??
+    version.match(/^workspace:(.+)@/)?.[1] ??
+    name
+  );
 }
 
 function readImports(file) {
   const imports = [];
   using lease = parser.createSourceFile(file, readFileSync(file, 'utf8'));
   const source = lease.sourceFile;
-  function visit(node) {
-    if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) {
-      check(
-        node.moduleSpecifier,
-        node.importClause?.isTypeOnly || node.isTypeOnly,
-        ts.isExportDeclaration(node),
-      );
-    } else if (ts.isImportTypeNode(node)) {
-      check(node.argument.literal, true);
-    } else if (
-      ts.isCallExpression(node) &&
-      (node.expression.kind === ts.SyntaxKind.ImportKeyword ||
-        node.expression.text === 'require')
-    ) {
-      check(node.arguments[0]);
-    } else if (ts.isExternalModuleReference(node)) {
-      check(node.expression, node.parent.isTypeOnly);
-    }
-    node.forEachChild(visit);
+  if (
+    source.statements.length &&
+    source.statements.every(
+      (statement) =>
+        ts.isExportDeclaration(statement) && statement.moduleSpecifier,
+    )
+  ) {
+    barrels.add(moduleId(file));
   }
-
-  function check(specifier, typeOnly = false, reexport = false) {
+  function recordImport(specifier, options = {}) {
     if (!specifier || !ts.isStringLiteralLikeNode(specifier)) return;
     const { line } = source.getLineAndCharacterOfPosition(specifier.getStart());
-    const location = `${file}:${line + 1}`;
-    imports.push({ specifier: specifier.text, location, typeOnly, reexport });
+    imports.push({
+      specifier: specifier.text,
+      location: `${file}:${line + 1}`,
+      mode: 'import',
+      ...options,
+    });
+  }
+
+  function visit(node) {
+    if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) {
+      recordImport(node.moduleSpecifier, {
+        typeOnly: node.importClause?.isTypeOnly || node.isTypeOnly,
+        reexport: ts.isExportDeclaration(node),
+      });
+    } else if (ts.isImportTypeNode(node)) {
+      recordImport(node.argument.literal, { typeOnly: true });
+    } else if (ts.isCallExpression(node)) {
+      if (node.expression.kind === ts.SyntaxKind.ImportKeyword)
+        recordImport(node.arguments[0]);
+      if (node.expression.text === 'require')
+        recordImport(node.arguments[0], { mode: 'require' });
+    } else if (ts.isExternalModuleReference(node)) {
+      recordImport(node.expression, {
+        typeOnly: node.parent.isTypeOnly,
+        mode: 'require',
+      });
+    }
+    node.forEachChild(visit);
   }
   visit(source);
   return imports;
 }
 
-function resolveImport(file, specifier, aliases) {
+function pathResolver(dir) {
+  const config = [join(dir, 'tsconfig.json'), 'tsconfig.json'].find((file) =>
+    existsSync(file),
+  );
+  const options = config ? parser.parseConfigFile(resolve(config)).options : {};
+  return parser.createModuleResolver(options);
+}
+
+function resolveImport(
+  { dir, aliases, resolver },
+  file,
+  { specifier, mode, typeOnly },
+) {
+  const mapped = conditionalTarget(
+    workspace.get(dir).imports?.[specifier],
+    mode,
+  );
+  if (mapped)
+    specifier = mapped.startsWith('.')
+      ? './' + posix.relative(dirname(file), join(dir, mapped))
+      : mapped;
   const alias = [...aliases.keys()].find((key) => belongsTo(specifier, key));
   const name = alias
     ? aliases.get(alias) + specifier.slice(alias.length)
     : specifier;
-  const relative = name.startsWith('.');
-  const path = relative ? join(dirname(file), name) : name;
-  const owner = [...workspace.keys()].find((root) =>
-    belongsTo(path, relative ? root : workspace.get(root).name),
+
+  // TypeScript handles relative files and inherited paths. Workspace exports
+  // must work before the first build, when dist and its declarations are absent.
+  const { resolvedModule } = resolver.resolveModuleName(
+    name,
+    resolve(dirname(file)),
   );
-  const target =
-    owner && !relative
-      ? join(owner, 'src', name.slice(workspace.get(owner).name.length))
-      : path;
-  return { name, owner, relative, target: moduleId(target) };
+  if (
+    name.startsWith('.') ||
+    (resolvedModule && !resolvedModule.isExternalLibraryImport)
+  ) {
+    const localFile =
+      resolvedModule &&
+      relative(process.cwd(), resolvedModule.resolvedFileName).replaceAll(
+        sep,
+        '/',
+      );
+    const path = localFile ?? join(dirname(file), name);
+    const owner = [...workspace.keys()].find((root) => belongsTo(path, root));
+    return { name, owner, localFile, target: moduleId(path), relative: true };
+  }
+  const owner = [...workspace.keys()].find((root) =>
+    belongsTo(name, workspace.get(root).name),
+  );
+  const entry = entries.get(name);
+  const target = (typeOnly && entry?.types) || entry?.[mode];
+  return { name, owner, target: target ?? name, publicEntry: !!target };
 }
 
-for (const [dir, manifest] of workspace) {
+function checkDependencies(dir, manifest) {
   const aliases = new Map();
   for (const field of [
     'dependencies',
@@ -165,80 +254,93 @@ for (const [dir, manifest] of workspace) {
     }
   }
 
-  const barrels = new Set(
-    Object.keys(manifest.exports ?? { '.': true }).map((key) =>
-      join(dir, 'src', key),
+  return aliases;
+}
+
+for (const [dir, manifest] of workspace) {
+  using resolver = pathResolver(dir);
+  const context = { dir, resolver, aliases: checkDependencies(dir, manifest) };
+  const files = new Set(
+    globSync(dir + '/src/**/*.{ts,tsx,js,jsx,mts,cts,mjs,cjs}').map((path) =>
+      path.replaceAll(sep, '/'),
     ),
   );
-  for (const path of globSync(
-    dir + '/src/**/*.{ts,tsx,js,jsx,mts,cts,mjs,cjs}',
-  )) {
-    const file = path.replaceAll(sep, '/');
+  for (const file of files) {
     const id = moduleId(file);
     const edges = runtimeImports.get(id) ?? [];
     runtimeImports.set(id, edges);
-    if (
-      dir === 'apps/web' ||
-      dir === 'apps/mobile' ||
-      belongsTo(file, 'packages/core/src/domain')
-    ) {
-      clientModules.add(id);
+    const production =
+      belongsTo(file, dir + '/src') &&
+      !/(?:\.(?:test|spec|d)\.[cm]?[jt]sx?$|\/__tests__\/)/.test(file);
+    if (production) {
+      if (dir === 'packages/core') coreModules.add(id);
+      if (dir === 'packages/api') apiModules.add(id);
+      if (
+        dir === 'apps/web' ||
+        dir === 'apps/mobile' ||
+        belongsTo(file, 'packages/core/src/domain')
+      )
+        clientModules.add(id);
     }
-    for (const { specifier, location, typeOnly, reexport } of readImports(
-      file,
-    )) {
-      const resolved = resolveImport(file, specifier, aliases);
-      const { name, owner, relative, target } = resolved;
+    for (const item of readImports(file)) {
+      const { specifier, location, typeOnly, reexport } = item;
+      const resolved = resolveImport(context, file, item);
+      const { owner, relative, target, localFile } = resolved;
       // The public entry point may compose other barrels. Its own test exercises that entry point.
       const publicExport = reexport && file === dir + '/src/index.ts';
       const entryTest = file === target + '/index.test.ts';
-      if (
-        (owner === dir && !relative) ||
-        (relative && barrels.has(target) && !publicExport && !entryTest)
-      ) {
+      if (owner === dir && (!relative || (!publicExport && !entryTest))) {
+        internalImports.push({ relative, target, location, specifier });
+      }
+      if (!typeOnly) {
+        edges.push({ ...resolved, dir, ...item });
+        if (owner === dir && localFile && /\.[cm]?[jt]sx?$/.test(localFile))
+          files.add(localFile);
+      }
+
+      if (dir === 'packages/api' && owner === 'packages/db') {
+        if (typeOnly || !production) report(location, specifier, apiRule);
+        continue;
+      }
+      if (owner && owner !== dir && !resolved.publicEntry) {
         report(
           location,
           specifier,
-          'Import directly from the defining file within this package',
+          `Use a public entry point of ${workspace.get(owner).name}`,
         );
-      }
-      if (!typeOnly) edges.push({ ...resolved, dir, location, specifier });
-      if (
-        dir === 'packages/core' &&
-        !typeOnly &&
-        !file.endsWith('.test.ts') &&
-        owner !== dir &&
-        !belongsTo(name, 'zod')
-      ) {
-        report(location, specifier, coreRule);
-      }
-      if (dir === 'packages/api' && owner === 'packages/db') {
-        report(location, specifier, apiRule);
-        continue;
-      }
-      if (owner && owner !== dir) {
-        const other = workspace.get(owner);
-        const key = '.' + name.slice(other.name.length);
-        if (
-          relative ||
-          (key !== '.' && !Object.hasOwn(other.exports ?? {}, key))
-        ) {
-          report(
-            location,
-            specifier,
-            `Use a public entry point of ${other.name}`,
-          );
-        }
       }
     }
   }
 }
 
+for (const { relative, target, location, specifier } of internalImports) {
+  if (!relative || barrels.has(target))
+    report(
+      location,
+      specifier,
+      'Import directly from the defining file within this package',
+    );
+}
+
 // Set iteration visits newly reached modules once, including in cycles.
-for (const id of clientModules) {
-  for (const edge of runtimeImports.get(id) ?? []) {
-    const rule = clientRule(edge);
-    if (rule) report(edge.location, edge.specifier, rule);
-    else if (edge.owner) clientModules.add(edge.target);
+function checkRuntime(roots, ruleFor) {
+  for (const id of roots) {
+    for (const edge of runtimeImports.get(id) ?? []) {
+      const rule = ruleFor(edge);
+      if (rule) report(edge.location, edge.specifier, rule);
+      else if (edge.owner) roots.add(edge.target);
+    }
   }
 }
+
+checkRuntime(clientModules, clientRule);
+checkRuntime(apiModules, ({ owner, name }) => {
+  if (
+    owner === 'packages/db' ||
+    databaseDrivers.some((driver) => belongsTo(name, driver))
+  )
+    return apiRule;
+});
+checkRuntime(coreModules, ({ owner, name }) => {
+  if (owner !== 'packages/core' && !belongsTo(name, 'zod')) return coreRule;
+});

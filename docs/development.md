@@ -41,16 +41,20 @@ separate disposable database.
 Run `pnpm check:boundaries` for a quick check of
 [ADR 0004](adr/0004-keep-business-rules-in-core.md). It checks manifests and
 literal imports, re-exports, dynamic imports and `require` calls in the
-`src` directories of apps and packages. It follows runtime imports through
-workspace packages using the starter's `src` and `dist` layout. It does
-not inspect built bundles or resolve computed module names. Run
+`src` directories of apps and packages. Runtime checks start from production
+sources and follow imports through workspace packages and local helpers
+outside `src`. Tests and declarations are excluded as starting points.
+The checker uses TypeScript for local paths and maps explicit package
+exports from `dist` back to `src`. It does not inspect built bundles or
+resolve computed module names. Run
 `pnpm test:boundaries` to exercise the rules in temporary workspaces.
 
 - Across packages, use public entry points. Within a package, import from
   the defining file. A root entry point can re-export the domain entry
   point and an entry point test can exercise it.
-- Keep database access behind services in the API. Core can use Zod at
-  runtime and development tools in tests.
+- Keep database access behind services in the API. This includes indirect
+  imports of the database package, `pg` and `drizzle-orm`. Core can use
+  Zod at runtime and development tools in tests.
 - In web and mobile, import shared values from `@acme/core/domain` and use
   `import type { AppRouter } from '@acme/api'`. With `verbatimModuleSyntax`,
   `import { type AppRouter }` can still load the API at runtime.
