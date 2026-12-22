@@ -242,3 +242,65 @@ test('a package cannot reach its own public barrels through directory or compile
     /dist\/index.js.*directly/,
   );
 });
+
+test('cross-package imports use public entry points instead of private files', () => {
+  check(
+    {
+      ...packages,
+      'apps/server/src/index.ts': `import {store} from '../../../packages/db/src/adapters/profile.ts';
+      import type {Profile} from '@example/core/src/domain/profile';`,
+    },
+    /db\/src\/adapters\/profile.ts.*public entry point/,
+    /core\/src\/domain\/profile.*public entry point/,
+  );
+});
+
+test('aliasing the database dependency does not let the API use it', () => {
+  check(
+    {
+      ...packages,
+      'packages/api/package.json': {
+        name: '@example/api',
+        dependencies: {
+          store: 'workspace:@example/db@*',
+          local: 'workspace:../db',
+        },
+      },
+    },
+    /store.*@example\/db.*database/,
+    /local.*\.\.\/db.*database/,
+  );
+});
+
+test('custom client links can use the same observable helper as the tRPC client', () => {
+  check({
+    ...packages,
+    'apps/web/package.json': { name: '@example/web' },
+    'apps/web/src/link.ts':
+      "import {observable} from '@trpc/server/observable';",
+  });
+});
+
+test('follow runtime imports through shared packages and domain helpers', () => {
+  const shared = {
+    ...packages,
+    'packages/shared/package.json': { name: '@example/shared' },
+    'apps/web/package.json': { name: '@example/web' },
+    'packages/shared/src/index.ts': "export * from './helper.js';",
+    'packages/shared/src/helper.ts': "export * from '@example/db';",
+    'packages/core/src/helper.ts': "export * from './services/profile.ts';",
+  };
+  check({
+    ...shared,
+    'apps/web/src/main.ts': "import type {Row} from '@example/shared';",
+  });
+  check(
+    {
+      ...shared,
+      'apps/web/src/main.ts': "import '@example/shared';",
+      'packages/core/src/domain/index.ts': "export * from '../helper.ts';",
+    },
+    /shared\/src\/helper.ts.*@example\/db.*server/,
+    /core\/src\/helper.ts.*services.*domain/,
+  );
+});
