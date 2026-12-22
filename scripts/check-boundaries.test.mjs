@@ -512,6 +512,7 @@ test('nested conditions distinguish a type target, ESM and CommonJS runtime entr
         require: './dist/server.js',
       },
     },
+    'packages/shared/src/index.ts': "export * from '@example/db';",
     'packages/shared/src/browser.ts': 'export const ok = true;',
     'packages/shared/src/server.ts': "export * from '@example/db';",
   };
@@ -527,7 +528,7 @@ test('a types-only API subpath is public for type imports only', () => {
     ...web,
     'packages/api/package.json': {
       name: '@example/api',
-      exports: { './router': { types: './dist/router.d.ts' } },
+      exports: { './router': { import: { types: './dist/router.d.ts' } } },
     },
   };
   check({
@@ -537,5 +538,110 @@ test('a types-only API subpath is public for type imports only', () => {
   check(
     { ...files, 'apps/web/src/main.ts': "import '@example/api/router';" },
     /api\/router.*import type/,
+    /api\/router.*public entry point/,
+  );
+});
+
+test('reachable workspace helpers above a package cannot hide database drivers', () => {
+  const helper = { 'helpers/db.ts': "import 'pg';" };
+  check(
+    {
+      ...packages,
+      ...helper,
+      'packages/api/src/router.ts': "import '../../../helpers/db';",
+    },
+    /helpers\/db.ts.*pg.*API.*database/,
+  );
+});
+
+test('a renamed domain path stays client-safe even when neither client imports it', () => {
+  check(
+    {
+      ...packages,
+      'packages/core/package.json': {
+        name: '@example/core',
+        exports: { './domain': './dist/public.js' },
+      },
+      'packages/core/src/public.ts': "export * from './services/profile.ts';",
+    },
+    /public.ts.*services.*domain/,
+  );
+});
+
+test('conditional packages resolve for the importing app, including server aliases', () => {
+  const files = {
+    ...web,
+    'packages/shared/package.json': {
+      name: '@example/shared',
+      exports: {
+        node: './dist/node.js',
+        browser: './dist/web.js',
+        default: './dist/index.js',
+      },
+    },
+    'packages/shared/src/node.ts': "export * from 'pg';",
+    'packages/shared/src/web.ts': "export * from '@example/db';",
+    'packages/api/package.json': {
+      name: '@example/api',
+      imports: { '#store': { node: 'pg', default: 'zod' } },
+    },
+  };
+  check(
+    {
+      ...files,
+      'apps/web/src/main.ts': "import '@example/shared';",
+      'packages/api/src/router.ts':
+        "import '@example/shared'; import '#store';",
+    },
+    /web.ts.*@example\/db.*server/,
+    /node.ts.*pg.*API.*database/,
+    /#store.*API.*database/,
+  );
+  check({
+    ...files,
+    'packages/shared/src/web.ts': 'export const clean = true;',
+    'apps/web/src/main.ts': "import '@example/shared';",
+  });
+});
+
+test('runtime paths follow JS instead of adjacent declarations and direct exports outside src', () => {
+  check(
+    {
+      ...web,
+      'apps/web/src/main.ts': "import '../foo.js'; import '@example/shared';",
+      'apps/web/foo.d.ts': 'export {};',
+      'apps/web/foo.js': "import '@example/api';",
+      'packages/shared/package.json': {
+        name: '@example/shared',
+        exports: './helper.ts',
+      },
+      'packages/shared/helper.ts': "import '@example/db';",
+    },
+    /foo.js.*@example\/api.*import type/,
+    /helper.ts.*@example\/db.*server/,
+  );
+});
+
+test('only the resolved public root may compose subpath barrels and tests can exercise their own entry point', () => {
+  const files = {
+    ...packages,
+    'packages/shared/package.json': {
+      name: '@example/shared',
+      exports: { '.': './dist/main.js', './utils': './dist/tools.js' },
+    },
+    'packages/shared/src/main.ts': "export * from './tools.js';",
+    'packages/shared/src/tools.test.ts': "import './tools.js';",
+    'packages/shared/src/tools.ts': 'export const ok = true;',
+  };
+  check(files);
+  check(
+    {
+      ...files,
+      'packages/shared/src/index.ts': "export * from './tools.js';",
+      'packages/shared/src/private.ts': "export * from './defining.js';",
+      'packages/shared/src/main.ts': "export * from './private.js';",
+    },
+    /index.ts.*tools.*directly/,
+    /main.ts.*private.*directly/,
   );
 });

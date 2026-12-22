@@ -14,8 +14,9 @@ for (const file of globSync('{packages,apps}/*/package.json')) {
   );
 }
 
+const diagnostics = new Set();
 function report(location, dependency, rule) {
-  console.error(`${location}: ${dependency} — ${rule}`);
+  diagnostics.add(`${location}: ${dependency} — ${rule}`);
   process.exitCode = 1;
 }
 
@@ -46,11 +47,15 @@ function moduleId(path) {
     .replace(/\/(index)?$/, '');
 }
 
-function conditionalTarget(value, mode) {
+function conditionalTarget(value, conditions) {
   if (typeof value === 'string') return value;
   for (const [condition, branch] of Object.entries(value ?? {})) {
-    if (condition === mode || condition === 'default' || Array.isArray(value)) {
-      const target = conditionalTarget(branch, mode);
+    if (
+      conditions.includes(condition) ||
+      condition === 'default' ||
+      Array.isArray(value)
+    ) {
+      const target = conditionalTarget(branch, conditions);
       if (target) return target;
     }
   }
@@ -64,36 +69,61 @@ for (const [dir, manifest] of workspace) {
     ? value
     : { '.': value };
   for (const [key, value] of Object.entries(exports)) {
-    const targets = {};
-    for (const mode of ['import', 'require', 'types']) {
-      const path = conditionalTarget(value, mode);
-      if (path) targets[mode] = moduleId(join(dir, path));
-    }
-    entries.set(manifest.name + key.slice(1), targets);
+    entries.set(manifest.name + key.slice(1), { dir, value, files: new Set() });
   }
 }
 
-const barrels = new Set([...entries.values()].flatMap(Object.values));
+function entryFile(name, platform, mode, typeOnly = false) {
+  const entry = entries.get(name);
+  if (!entry) return;
+  const conditions = typeOnly ? [platform, mode, 'types'] : [platform, mode];
+  const path = conditionalTarget(entry.value, conditions);
+  if (path) return join(entry.dir, path);
+}
+
+function entryTarget(...args) {
+  const file = entryFile(...args);
+  return file && moduleId(file);
+}
+
+const platforms = ['node', 'browser', 'react-native'];
+const publicBarrels = new Set();
+const sourceFile = /\.[cm]?[jt]sx?$/;
+for (const [name, entry] of entries) {
+  for (const platform of platforms) {
+    for (const mode of ['import', 'require']) {
+      const file = entryFile(name, platform, mode);
+      if (!file) continue;
+      publicBarrels.add(moduleId(file));
+      if (
+        belongsTo(file, entry.dir) &&
+        !belongsTo(file, entry.dir + '/dist') &&
+        sourceFile.test(file) &&
+        existsSync(file)
+      )
+        entry.files.add(file);
+    }
+  }
+}
+const barrels = new Set(publicBarrels);
 const internalImports = [];
 const runtimeImports = new Map();
-const clientModules = new Set();
+const webModules = new Set();
+const mobileModules = new Set();
 const coreModules = new Set();
 const apiModules = new Set();
 
 const coreName = workspace.get('packages/core')?.name;
-function clientRule({ name, owner, target, dir, mode }) {
-  if (
-    dir === 'packages/core' &&
-    belongsTo(target, 'packages/core/src/services')
-  ) {
+function clientRule({ name, owner, target, dir, mode }, platform) {
+  const service = belongsTo(target, 'packages/core/src/services');
+  if (dir === 'packages/core' && service)
     return 'Keep service code out of the client-safe domain';
-  }
   if (
     dir !== owner &&
     owner === 'packages/core' &&
     (name !== coreName + '/domain' ||
-      target === entries.get(coreName)?.[mode] ||
-      belongsTo(target, 'packages/core/src/services'))
+      service ||
+      target === entryTarget(coreName, platform, mode))
   ) {
     return 'Client runtime code must use the core /domain entry point';
   }
@@ -132,7 +162,8 @@ function readImports(file) {
     source.statements.length &&
     source.statements.every(
       (statement) =>
-        ts.isExportDeclaration(statement) && statement.moduleSpecifier,
+        ts.isExportDeclaration(statement) &&
+        statement.moduleSpecifier?.text.startsWith('.'),
     )
   ) {
     barrels.add(moduleId(file));
@@ -185,11 +216,12 @@ function resolveImport(
   { dir, aliases, resolver },
   file,
   { specifier, mode, typeOnly },
+  platform,
 ) {
-  const mapped = conditionalTarget(
-    workspace.get(dir).imports?.[specifier],
+  const mapped = conditionalTarget(workspace.get(dir).imports?.[specifier], [
+    platform,
     mode,
-  );
+  ]);
   if (mapped)
     specifier = mapped.startsWith('.')
       ? './' + posix.relative(dirname(file), join(dir, mapped))
@@ -209,21 +241,30 @@ function resolveImport(
     name.startsWith('.') ||
     (resolvedModule && !resolvedModule.isExternalLibraryImport)
   ) {
-    const localFile =
+    let localFile =
       resolvedModule &&
       relative(process.cwd(), resolvedModule.resolvedFileName).replaceAll(
         sep,
         '/',
       );
+    if (!typeOnly && localFile && /\.d\.[cm]?ts$/.test(localFile)) {
+      const js = localFile.replace(/\.d\.([cm]?)ts$/, '.$1js');
+      if (existsSync(js)) localFile = js;
+    }
     const path = localFile ?? join(dirname(file), name);
     const owner = [...workspace.keys()].find((root) => belongsTo(path, root));
-    return { name, owner, localFile, target: moduleId(path), relative: true };
+    return {
+      name,
+      owner,
+      localFile,
+      target: moduleId(path),
+      resolvedByPath: true,
+    };
   }
   const owner = [...workspace.keys()].find((root) =>
     belongsTo(name, workspace.get(root).name),
   );
-  const entry = entries.get(name);
-  const target = (typeOnly && entry?.types) || entry?.[mode];
+  const target = entryTarget(name, platform, mode, typeOnly);
   return { name, owner, target: target ?? name, publicEntry: !!target };
 }
 
@@ -257,64 +298,103 @@ function checkDependencies(dir, manifest) {
   return aliases;
 }
 
+function recordRuntimeImports(context, file, item, resolved, edges) {
+  const { dir, platform, files } = context;
+  // A shared package can resolve the same import differently for each app.
+  const conditional =
+    dir.startsWith('packages/') &&
+    (entries.has(resolved.name) || item.specifier.startsWith('#'));
+  for (const runtime of conditional ? platforms : [platform]) {
+    const dependency =
+      runtime === platform
+        ? resolved
+        : resolveImport(context, file, item, runtime);
+    edges.push({
+      dir,
+      ...item,
+      ...dependency,
+      platform: conditional ? runtime : undefined,
+    });
+    const { localFile, owner } = dependency;
+    if (
+      localFile &&
+      (!owner || owner === dir) &&
+      !localFile.startsWith('../') &&
+      !localFile.includes('node_modules/') &&
+      sourceFile.test(localFile)
+    ) {
+      files.add(localFile);
+    }
+  }
+}
+
+function checkImport(context, file, item, resolved) {
+  const { dir, platform } = context;
+  const { owner, target, resolvedByPath } = resolved;
+  const { specifier, location, mode, reexport } = item;
+  if (owner === dir) {
+    const root = entryTarget(workspace.get(dir).name, platform, mode);
+    const test = file.match(/^(.*)\.(?:test|spec)\.[cm]?[jt]sx?$/);
+    const composing = reexport && moduleId(file) === root;
+    const entryTest = test && moduleId(test[1]) === target;
+    if (resolvedByPath && publicBarrels.has(target) && (composing || entryTest))
+      return;
+    internalImports.push({ resolvedByPath, target, location, specifier });
+  } else if (dir === 'packages/api' && owner === 'packages/db') {
+    report(location, specifier, apiRule);
+  } else if (owner && !resolved.publicEntry) {
+    report(
+      location,
+      specifier,
+      `Use a public entry point of ${workspace.get(owner).name}`,
+    );
+  }
+}
+
+const roots = new Map([
+  ['apps/web', webModules],
+  ['apps/mobile', mobileModules],
+  ['packages/core', coreModules],
+  ['packages/api', apiModules],
+]);
+const clientPlatforms = {
+  'apps/web': 'browser',
+  'apps/mobile': 'react-native',
+};
 for (const [dir, manifest] of workspace) {
   using resolver = pathResolver(dir);
-  const context = { dir, resolver, aliases: checkDependencies(dir, manifest) };
+  const platform = clientPlatforms[dir] ?? 'node';
+  const aliases = checkDependencies(dir, manifest);
   const files = new Set(
     globSync(dir + '/src/**/*.{ts,tsx,js,jsx,mts,cts,mjs,cjs}').map((path) =>
       path.replaceAll(sep, '/'),
     ),
   );
+  for (const entry of entries.values()) {
+    if (entry.dir !== dir) continue;
+    for (const file of entry.files) files.add(file);
+  }
+  const context = { dir, platform, resolver, aliases, files };
   for (const file of files) {
     const id = moduleId(file);
     const edges = runtimeImports.get(id) ?? [];
     runtimeImports.set(id, edges);
-    const production =
-      belongsTo(file, dir + '/src') &&
-      !/(?:\.(?:test|spec|d)\.[cm]?[jt]sx?$|\/__tests__\/)/.test(file);
-    if (production) {
-      if (dir === 'packages/core') coreModules.add(id);
-      if (dir === 'packages/api') apiModules.add(id);
-      if (
-        dir === 'apps/web' ||
-        dir === 'apps/mobile' ||
-        belongsTo(file, 'packages/core/src/domain')
-      )
-        clientModules.add(id);
-    }
+    const development = /\.(?:test|spec|d)\.[cm]?[jt]sx?$|\/__tests__\//.test(
+      file,
+    );
+    if (!development && belongsTo(file, dir + '/src')) roots.get(dir)?.add(id);
     for (const item of readImports(file)) {
-      const { specifier, location, typeOnly, reexport } = item;
-      const resolved = resolveImport(context, file, item);
-      const { owner, relative, target, localFile } = resolved;
-      // The public entry point may compose other barrels. Its own test exercises that entry point.
-      const publicExport = reexport && file === dir + '/src/index.ts';
-      const entryTest = file === target + '/index.test.ts';
-      if (owner === dir && (!relative || (!publicExport && !entryTest))) {
-        internalImports.push({ relative, target, location, specifier });
-      }
-      if (!typeOnly) {
-        edges.push({ ...resolved, dir, ...item });
-        if (owner === dir && localFile && /\.[cm]?[jt]sx?$/.test(localFile))
-          files.add(localFile);
-      }
-
-      if (dir === 'packages/api' && owner === 'packages/db') {
-        if (typeOnly || !production) report(location, specifier, apiRule);
-        continue;
-      }
-      if (owner && owner !== dir && !resolved.publicEntry) {
-        report(
-          location,
-          specifier,
-          `Use a public entry point of ${workspace.get(owner).name}`,
-        );
-      }
+      const resolved = resolveImport(context, file, item, platform);
+      checkImport(context, file, item, resolved);
+      if (!item.typeOnly)
+        recordRuntimeImports(context, file, item, resolved, edges);
     }
   }
 }
 
-for (const { relative, target, location, specifier } of internalImports) {
-  if (!relative || barrels.has(target))
+// A private barrel may appear later in the scan than the file importing it.
+for (const { resolvedByPath, target, location, specifier } of internalImports) {
+  if (!resolvedByPath || barrels.has(target))
     report(
       location,
       specifier,
@@ -323,24 +403,34 @@ for (const { relative, target, location, specifier } of internalImports) {
 }
 
 // Set iteration visits newly reached modules once, including in cycles.
-function checkRuntime(roots, ruleFor) {
+function checkRuntime(roots, platform, ruleFor) {
   for (const id of roots) {
     for (const edge of runtimeImports.get(id) ?? []) {
-      const rule = ruleFor(edge);
+      if (edge.platform && edge.platform !== platform) continue;
+      const rule = ruleFor(edge, platform);
       if (rule) report(edge.location, edge.specifier, rule);
-      else if (edge.owner) roots.add(edge.target);
+      else if (edge.owner || edge.localFile) roots.add(edge.target);
     }
   }
 }
 
-checkRuntime(clientModules, clientRule);
-checkRuntime(apiModules, ({ owner, name }) => {
+for (const [client, platform] of Object.entries(clientPlatforms)) {
+  const modules = roots.get(client);
+  for (const mode of ['import', 'require']) {
+    const domain = entryTarget(coreName + '/domain', platform, mode);
+    if (domain) modules.add(domain);
+  }
+  checkRuntime(modules, platform, clientRule);
+}
+checkRuntime(apiModules, 'node', ({ owner, name }) => {
   if (
     owner === 'packages/db' ||
     databaseDrivers.some((driver) => belongsTo(name, driver))
   )
     return apiRule;
 });
-checkRuntime(coreModules, ({ owner, name }) => {
+checkRuntime(coreModules, 'node', ({ owner, name }) => {
   if (owner !== 'packages/core' && !belongsTo(name, 'zod')) return coreRule;
 });
+
+for (const message of diagnostics) console.error(message);
