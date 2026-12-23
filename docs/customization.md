@@ -36,7 +36,13 @@ prefix. Changing it can sign users out. Rebuild the native client to
 register the new scheme and recheck verification, reset and social links.
 Plan a transition for existing installations before dropping an old origin.
 
-## Keep web only
+## Remove a client
+
+For either variant, delete `.github/workflows/customization.yml` and
+`scripts/test-customization.sh`. These checks start from the two-client
+starter. Keep the regular CI workflow for the remaining workspace.
+
+### Keep web only
 
 1. Remove `apps/mobile` and the root `dev:mobile` and `dev:all` scripts.
 2. Remove `@acme/mobile#dev` and `@acme/mobile#build` from `turbo.json`.
@@ -44,7 +50,7 @@ Plan a transition for existing installations before dropping an old origin.
    can still support installed clients. The optional `MOBILE_API_URL`
    setting can be omitted if there are none.
 
-## Keep mobile only
+### Keep mobile only
 
 1. Remove `apps/web`. In the root `dev` script replace
    `--filter=@acme/web...` with `--filter=@acme/mobile...`.
@@ -82,3 +88,27 @@ at the configured API origin for mobile. Sign in and save a profile in
 the remaining client, then reopen it to verify persistence. With mobile,
 check both platform bundles under `apps/mobile/dist/_expo/static/js`.
 Exports do not exercise native builds, device behavior or distribution.
+
+## Check both variants as a starter maintainer
+
+Before removing either client, run each check separately from the starter
+root with the [CI prerequisites](development.md#reproduce-ci-locally).
+Use a clean shell and leave the default service and test ports free.
+
+```sh
+sh scripts/test-customization.sh web
+sh scripts/test-customization.sh mobile
+```
+
+Each run exports committed files from `HEAD` into a temporary directory,
+applies the corresponding edits above and runs verification through
+`pnpm test:deployment`. It uses a separate Compose project and removes
+its services, volume and temporary files on exit. Uncommitted changes
+and existing build outputs are excluded.
+
+Each check uses `pnpm dev --dry=json` to confirm that Turbo selects both
+the retained client and the server. Playwright checks the web app against
+the live API through Vite. For mobile, the check verifies both exported
+bundles and runs the Expo Router home screen in Jest against the compiled
+server on a temporary loopback port. Starting the dev servers interactively
+and trying the profile workflow on a device remain manual checks.

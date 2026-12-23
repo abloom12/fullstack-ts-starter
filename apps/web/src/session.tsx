@@ -1,7 +1,7 @@
 import { signInSchema } from '@acme/core/domain';
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Outlet } from '@tanstack/react-router';
-import { useState, useEffect } from 'react';
+import { createContext, use, useState, useEffect } from 'react';
 
 import { DataProvider, useTRPC, endSession } from './app';
 import { auth } from './auth';
@@ -84,10 +84,27 @@ export function SignIn() {
   );
 }
 
+const SignOut = createContext<(() => void) | undefined>(undefined);
+
 export function Authenticated() {
   const session = auth.useSession();
   const queryClient = useQueryClient();
+  const sessionId = session.data?.session.id;
+  // Keep the action alive even if a session refresh removes the current user.
+  const [signOutState, setSignOutState] = useState<{
+    sessionId: string;
+    status: 'pending' | 'failed';
+  }>();
+  async function signOut() {
+    if (!sessionId) return;
+    setSignOutState({ sessionId, status: 'pending' });
+    const result = await auth.signOut().catch(() => null);
+    if (result?.data?.success) endSession(queryClient, 'signed-out');
+    else setSignOutState({ sessionId, status: 'failed' });
+  }
+  const signingOut = signOutState?.status === 'pending';
   const ended =
+    !signingOut &&
     !session.isPending &&
     !session.data &&
     (!session.error || session.error.status === 401);
@@ -105,6 +122,19 @@ export function Authenticated() {
     return () => window.clearTimeout(timer);
   }, [expiresAt, refetch]);
 
+  if (signingOut) return <p role="status">Signing out…</p>;
+  if (signOutState?.status === 'failed' && signOutState.sessionId === sessionId)
+    return (
+      <>
+        <p role="alert">Could not sign out. Please try again.</p>
+        <button type="button" onClick={() => void signOut()}>
+          Sign out
+        </button>
+        <a href="/home" className="mt-5 block w-fit">
+          Back to home
+        </a>
+      </>
+    );
   if (session.error && !ended)
     return (
       <>
@@ -114,26 +144,18 @@ export function Authenticated() {
         </button>
       </>
     );
-  if (!session.data) return <p role="status">Checking session…</p>;
+  if (!sessionId) return <p role="status">Checking session…</p>;
   return (
-    <DataProvider
-      key={session.data.session.id}
-      sessionId={session.data.session.id}
-    >
-      <Outlet />
+    <DataProvider key={sessionId} sessionId={sessionId}>
+      <SignOut value={() => void signOut()}>
+        <Outlet />
+      </SignOut>
     </DataProvider>
   );
 }
 
 export function Home() {
-  const queryClient = useQueryClient();
-  const signOut = useMutation({
-    mutationFn: async () => {
-      const result = await auth.signOut();
-      if (result.error) throw result.error;
-    },
-    onSuccess: () => endSession(queryClient, 'signed-out'),
-  });
+  const signOut = use(SignOut);
   const trpc = useTRPC();
   const viewer = useQuery(
     trpc.viewer.queryOptions(undefined, { retry: false }),
@@ -158,16 +180,8 @@ export function Home() {
       <a href="/sessions" className="mt-3 block w-fit">
         Manage sessions
       </a>
-      {signOut.isError && (
-        <p role="alert">Could not sign out. Please try again.</p>
-      )}
-      <button
-        type="button"
-        className="mt-5"
-        disabled={signOut.isPending}
-        onClick={() => signOut.mutate()}
-      >
-        {signOut.isPending ? 'Signing out…' : 'Sign out'}
+      <button type="button" className="mt-5" onClick={signOut}>
+        Sign out
       </button>
     </>
   );

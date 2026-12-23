@@ -65,14 +65,16 @@ signing native binaries.
 | `pnpm db:generate` / `pnpm db:migrate` | Generate or apply database migrations                                 |
 | `pnpm db:studio`                       | Inspect data with Drizzle Studio                                      |
 | `pnpm db:reset`                        | Erase the local database and replay committed migrations              |
-| `pnpm test:setup`                      | Test setup in a fresh checkout only                                   |
+| `pnpm test:setup`                      | Test setup and profile persistence in a fresh clone                   |
+| `pnpm test:reset`                      | Test a database reset in a disposable Compose project                 |
 | `pnpm dev`                             | Watch the shared API and run the server and web client                |
 | `pnpm dev:mobile`                      | Run Expo against an existing API                                      |
 | `pnpm dev:all`                         | Start both clients and the local server                               |
 | `pnpm build`                           | Build the API, server and web client and export mobile                |
 | `pnpm check`                           | Run [workspace checks](docs/development.md) after installing Chromium |
 | `pnpm format:check` / `pnpm format`    | Check or apply Oxfmt formatting                                       |
-| `pnpm lint` / `pnpm lint:fix`          | Run type-aware Oxlint or apply available fixes                        |
+| `pnpm lint` / `pnpm lint:fix`          | Check boundaries and run type-aware Oxlint or apply Oxlint fixes      |
+| `pnpm check:boundaries`                | Check package dependencies and source imports                         |
 | `pnpm typecheck`                       | Check TypeScript including test files                                 |
 | `pnpm test`                            | Run unit and component tests                                          |
 | `pnpm test:watch`                      | Watch tests for changes                                               |

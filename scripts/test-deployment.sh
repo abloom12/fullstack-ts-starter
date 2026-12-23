@@ -4,7 +4,14 @@ set -eu
 # Use a fresh project and ephemeral host ports for the backing services.
 project="deployment-$(node -p 'crypto.randomUUID()')"
 export POSTGRES_PORT=0 MAILPIT_SMTP_PORT=0 MAILPIT_UI_PORT=0
-export E2E_WEB_PORT=${E2E_WEB_PORT:-45173}
+E2E_WEB_PORT=$(node --env-file-if-exists=apps/web/.env --input-type=module -e '
+  import { z } from "zod";
+  const port = z.coerce.number().int().min(1).max(65535)
+    .safeParse(process.env.E2E_WEB_PORT ?? 45173);
+  if (!port.success) throw new Error("Invalid E2E_WEB_PORT");
+  console.log(port.data);
+')
+export E2E_WEB_PORT
 BETTER_AUTH_SECRET=$(node -p "require('node:crypto').randomBytes(32).toString('hex')")
 export BETTER_AUTH_SECRET
 

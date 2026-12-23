@@ -1,4 +1,9 @@
-import { expect, test } from '@playwright/test';
+import {
+  expect,
+  test,
+  type APIRequestContext,
+  type Page,
+} from '@playwright/test';
 
 import { verifiedAccount } from './account';
 import { apiURL } from './api';
@@ -56,14 +61,20 @@ test(
   },
 );
 
+async function openSignedInHome(page: Page, request: APIRequestContext) {
+  const credentials = await verifiedAccount(request);
+  await page.request.post('/api/auth/sign-in/email', { data: credentials });
+  await page.goto('/home');
+  const email = page.getByText(credentials.email);
+  await expect(email).toBeVisible();
+  return email;
+}
+
 test('signing out removes private information and prevents returning to home', async ({
   page,
   request,
 }) => {
-  const credentials = await verifiedAccount(request);
-  await page.request.post('/api/auth/sign-in/email', { data: credentials });
-  await page.goto('/home');
-  await expect(page.getByText(credentials.email)).toBeVisible();
+  const email = await openSignedInHome(page, request);
   // Let protected requests finish after sign-out but before the next page loads.
   await page.route('**/sign-in?reason=signed-out', async (route) => {
     await new Promise((resolve) => setTimeout(resolve, 300));
@@ -71,9 +82,60 @@ test('signing out removes private information and prevents returning to home', a
   });
   await page.getByRole('button', { name: 'Sign out' }).click();
   await expect(page.getByText('You have signed out.')).toBeVisible();
-  await expect(page.getByText(credentials.email)).toHaveCount(0);
+  await expect(email).toHaveCount(0);
   await page.goto('/home');
   await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
+});
+
+test('returning to the tab during sign-out preserves the confirmation', async ({
+  page,
+  request,
+}) => {
+  const email = await openSignedInHome(page, request);
+
+  // Revoke the session on the server but hold the response until the tab
+  // has refreshed its session. Headless Chromium keeps the tab visible.
+  await page.route('**/api/auth/sign-out', async (route) => {
+    const response = await route.fetch();
+    expect(response.ok()).toBe(true);
+    const refresh = page.waitForResponse('**/api/auth/get-session*');
+    await page.evaluate(() =>
+      document.dispatchEvent(new Event('visibilitychange')),
+    );
+    expect(await (await refresh).json()).toBeNull();
+    await expect(email).toHaveCount(0);
+    await expect(page.getByText('Signing out…')).toBeVisible();
+    await route.fulfill({ response });
+  });
+  await page.getByRole('button', { name: 'Sign out' }).click();
+  await expect(page.getByText('You have signed out.')).toBeVisible();
+  await expect(email).toHaveCount(0);
+  await page.goto('/home');
+  await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
+  await expect(email).toHaveCount(0);
+});
+
+test('a failed sign-out can be retried even when account details are unavailable', async ({
+  page,
+  request,
+}) => {
+  await openSignedInHome(page, request);
+  await page.route('**/api/trpc/viewer*', (route) =>
+    route.fulfill({ status: 503, json: {} }),
+  );
+  await page.route(
+    '**/api/auth/sign-out',
+    (route) => route.fulfill({ status: 503, json: {} }),
+    { times: 1 },
+  );
+  const signOut = page.getByRole('button', { name: 'Sign out' });
+  await signOut.click();
+  await expect(page.getByRole('alert')).toHaveText(
+    'Could not sign out. Please try again.',
+  );
+  await expect(page.getByText('You have signed out.')).toHaveCount(0);
+  await signOut.click();
+  await expect(page.getByText('You have signed out.')).toBeVisible();
 });
 
 test('a user can correct a wrong password on a narrow dark screen', async ({

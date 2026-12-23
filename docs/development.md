@@ -7,6 +7,7 @@ From the root, run
 pnpm install --frozen-lockfile
 pnpm --filter @acme/web exec playwright install chromium --only-shell
 pnpm run setup
+pnpm test:reset
 pnpm check
 pnpm test:deployment
 ```
@@ -14,8 +15,11 @@ pnpm test:deployment
 Add `--with-deps` to the Playwright install on Linux hosts missing browser
 libraries. Repeat the browser install after Playwright upgrades. GitHub Actions
 runs the same checks on pull requests and pushes to the default branch.
+The [web-only and mobile-only checks](customization.md#check-both-variants-as-a-starter-maintainer)
+run in separate jobs so both results are available if one fails.
 
-`pnpm check` checks formatting, removes old build outputs and asks Turbo to
+`pnpm check` checks formatting and package boundaries, runs the boundary
+tests, removes old build outputs and asks Turbo to
 lint, type-check, test and build the workspace. Playwright starts the compiled
 server on port 4174 and the Vite preview on 4173. Override these ports with
 `E2E_SERVER_PORT` and `E2E_WEB_PORT` respectively. Export `MAILPIT_UI_PORT`
@@ -24,16 +28,134 @@ accounts and follow verification links from Mailpit through the web proxy.
 Turbo never reuses browser or integration test results.
 Use `TURBO_FORCE=true pnpm check` to bypass cache reads for all tasks.
 
+The mobile integration suite starts the compiled API on a temporary
+loopback port. It runs the home screen in the iOS and Android Jest
+environments with Node's real HTTP transport. Run it separately with
+`pnpm exec turbo run test:integration --filter=@acme/mobile` after setup.
+
 See the [root commands](../README.md#workspace-commands) to run one check or
 apply formatting and lint fixes. No hooks or hosted accounts are required.
 
 CI uses `pnpm test:setup` in place of `pnpm run setup`. This needs a fresh
 checkout with no local env files, the default ports and port 4317 free, a
-POSIX shell and curl. It checks a repeat run with edited configuration and
-a registered account, invalid settings and a database outage. It leaves the
-services running for Playwright. The final [deployment smoke
+POSIX shell and curl. It verifies an account through Mailpit, saves a new
+profile name and reruns setup. A fresh sign-in must return the saved profile
+and the local settings and generated secret must stay unchanged. It also
+checks invalid settings and a database outage, leaving services running
+for Playwright.
+
+Run `pnpm test:reset` separately to check a clean rebuild. It runs
+`pnpm db:reset` in a disposable Compose project with its own ports and
+volume, first on an empty database and then after saving a profile. The
+old credentials must fail and the same email must work for a new user
+with a different ID. It checks that migrations can run again after the
+new profile is saved and removes the test services and volume on exit.
+
+Start both checks with a clean `packages/db/drizzle` directory. They fail
+if SQL or metadata differs from Git, including new untracked files.
+
+The final [deployment smoke
 test](deployment.md#smoke-test) builds and tests both images using a
 separate disposable database.
+
+## Package boundaries
+
+Run `pnpm check:boundaries` for a quick check of
+[ADR 0004](adr/0004-keep-business-rules-in-core.md). It checks manifests
+and source files under `apps/*/src` and `packages/*/src`. Runtime checks
+follow literal imports, re-exports, dynamic imports and `require` calls
+from production code and the core domain entry point. Tests and
+declarations are excluded as starting points.
+
+The checker uses TypeScript for relative paths. It identifies public
+barrels from explicit package exports and maps their default targets
+from `dist` back to `src` even before the first build. Private barrels,
+aliases, platform-specific exports, computed module names and built
+bundles are outside its scope. Run `pnpm test:boundaries` to exercise the
+rules in temporary workspaces.
+
+- Across packages, use public entry points. Within a package, import from
+  the defining file. A root entry point can re-export the domain entry
+  point and an entry point test can exercise it.
+- Keep database access behind services in the API. This includes indirect
+  imports of the database package, `pg` and `drizzle-orm`. Keep both drivers
+  out of the API's runtime dependencies. Core can use only Zod at runtime
+  and can use development tools in tests.
+- In web and mobile, import shared values from `@acme/core/domain` and use
+  `import type { AppRouter } from '@acme/api'`. With `verbatimModuleSyntax`,
+  `import { type AppRouter }` can still load the API at runtime.
+
+## Parallel Git worktrees
+
+Run preparation at the linked root with Git, the Node.js version in
+`.nvmrc`, the pnpm version in `package.json` and a running Docker Engine
+with Compose. If your shell defaults to another Node.js version, use
+`nvm install && nvm use` or put the pinned runtime first on `PATH`.
+Select it in each new terminal. Use a clean shell without exported
+Compose, database, mail, app or test settings. Never copy another
+checkout's env files.
+
+Create a linked worktree from the requested integration branch or commit.
+Use a path outside the primary checkout. For example, from the primary
+checkout with `main` as the integration branch, run
+
+```sh
+git worktree add -b ticket-42 ../ticket-42 main
+cd ../ticket-42
+node scripts/worktree.mjs prepare main
+```
+
+Preparation verifies that the requested commit is in the current history,
+installs from the frozen lockfile and runs `pnpm run setup`. It leaves
+your branch and local edits in place. Each worktree gets its own Compose
+project, PostgreSQL volume, Mailpit inbox and loopback ports. Use
+`pnpm dev` and open the printed web origin. Check `/health/ready` on
+the printed API origin for HTTP 200 and `{"ready":true}`. Check
+`/api/trpc/status` on the web origin for HTTP 200 and
+`Connected to the API` in `result.data.message`. Run
+`pnpm test:integration` or install Chromium as above and run
+`pnpm test:e2e` in each worktree. Playwright uses the ports in
+`apps/web/.env`. The deployment smoke test reuses that worktree's test
+web port, so run it after Playwright finishes.
+
+To verify isolation, repeat the example with a different branch and
+directory. Keep both dev servers running. Use separate browser profiles
+because localhost cookies span ports. Register in one worktree, check
+that only its Mailpit inbox receives the email and verify the account.
+Sign-in with the same credentials should fail in the other worktree.
+Run the browser suites concurrently. After cleaning up the first worktree,
+check readiness and the web proxy in the second and any running primary
+checkout again. Both requests should still return HTTP 200 with the
+same responses. The cleaned worktree's stopped servers should refuse
+connections.
+
+Preparation pins `COMPOSE_FILE=docker-compose.yml` so local override
+files cannot add services. Remove conflicting `DATABASE_URL` settings
+from `packages/db/.env` after backing them up. Local Mailpit requires
+`SMTP_SECURE=false` and no SMTP credentials. Run
+`sh scripts/test-worktree.sh` to exercise conflict handling and cleanup
+in a disposable linked checkout.
+
+Stop the worktree's app and test processes before preparing again. Leave
+Compose running. If preparation fails, fix the reported prerequisite or
+configuration and repeat the same command. Preparation fills in missing
+settings and reports conflicts. Back up conflicting values and remove
+only the reported keys to let preparation supply them. Free any assigned
+port taken by another process before retrying. The project name and
+ports are recorded in Git's private directory for that worktree.
+If the integration branch advanced, merge it first or pass the original
+base SHA. Use `pnpm infra:down` to stop services while keeping data.
+
+Stop the worktree's app and test processes. From that linked root run
+
+```sh
+node scripts/worktree.mjs cleanup
+```
+
+This deletes that worktree's Compose services and **erases its database**.
+It is safe to repeat. It keeps env files, source edits, the branch and the
+worktree. Only after cleanup and saving your work, return to the primary
+checkout and use `git worktree remove ../ticket-42`.
 
 ## Check a fresh checkout
 

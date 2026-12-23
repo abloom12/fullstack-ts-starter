@@ -23,3 +23,4 @@ reject SMTP_PASSWORD pnpm --filter @acme/server exec node --env-file=.env src/in
 if [ -f apps/web/package.json ]; then
   reject API_PROXY_TARGET pnpm --filter @acme/web dev
 fi
+sh scripts/test-deployment-port.sh
