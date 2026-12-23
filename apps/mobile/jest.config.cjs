@@ -8,6 +8,8 @@ function project(expo) {
   } = expo;
   return {
     ...preset,
+    // The customization check selects the live suite after starting Fastify.
+    testMatch: [...preset.testMatch, '!**/*.integration.test.tsx'],
     transform: { ...expo.transform, '\\.mjs$': expo.transform['\\.[jt]sx?$'] },
     transformIgnorePatterns: expo.transformIgnorePatterns.map((pattern) =>
       pattern.replace('?!(', '?!(@better-|better-auth|nanostores|'),

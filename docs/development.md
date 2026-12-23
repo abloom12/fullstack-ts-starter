@@ -15,6 +15,8 @@ pnpm test:deployment
 Add `--with-deps` to the Playwright install on Linux hosts missing browser
 libraries. Repeat the browser install after Playwright upgrades. GitHub Actions
 runs the same checks on pull requests and pushes to the default branch.
+The [web-only and mobile-only checks](customization.md#check-both-variants-as-a-starter-maintainer)
+run in separate jobs so both results are available if one fails.
 
 `pnpm check` checks formatting and package boundaries, runs the boundary
 tests, removes old build outputs and asks Turbo to
