@@ -106,8 +106,9 @@ applies the corresponding edits above and runs verification through
 its services, volume and temporary files on exit. Uncommitted changes
 and existing build outputs are excluded.
 
-Playwright checks the web app against the live API through Vite. For
-mobile, the check verifies both exported bundles and runs the Expo Router
-home screen in Jest against the compiled server at the configured API
-origin. Starting `pnpm dev` and trying the profile workflow on a device
-remain manual checks. Keep these instructions and the script in sync.
+Each check uses `pnpm dev --dry=json` to confirm that Turbo selects both
+the retained client and the server. Playwright checks the web app against
+the live API through Vite. For mobile, the check verifies both exported
+bundles and runs the Expo Router home screen in Jest against the compiled
+server on a temporary loopback port. Starting the dev servers interactively
+and trying the profile workflow on a device remain manual checks.

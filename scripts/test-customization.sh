@@ -1,7 +1,8 @@
 #!/bin/sh
 set -eu
 
-case "${1:-}" in
+client=${1:-}
+case "$client" in
   web) remove=mobile ;;
   mobile) remove=web ;;
   *) echo 'Usage: sh scripts/test-customization.sh web|mobile' >&2; exit 1 ;;
@@ -9,16 +10,13 @@ esac
 
 project="customization-$(node -p 'crypto.randomUUID()')"
 copy=$(mktemp -d)
-server=
 cleanup() {
-  if [ -n "$server" ]; then
-    kill "$server" || true
-    wait "$server" || true
-  fi
+  status=$?
   if [ -f "$copy/.env" ]; then
-    docker compose -p "$project" -f "$copy/docker-compose.yml" down --volumes
+    docker compose -p "$project" -f "$copy/docker-compose.yml" down --volumes || status=$?
   fi
   rm -rf "$copy"
+  exit "$status"
 }
 trap cleanup EXIT
 trap 'exit 1' INT TERM HUP
@@ -32,7 +30,7 @@ unset DATABASE_URL POSTGRES_PORT MAILPIT_SMTP_PORT MAILPIT_UI_PORT COMPOSE_ENV_F
 unset PORT HOST BETTER_AUTH_URL MOBILE_API_URL EXPO_PUBLIC_API_URL
 
 # Apply the edits in docs/customization.md before installing any dependencies.
-node --input-type=module - "$1" <<'JS'
+node --input-type=module - "$client" <<'JS'
 import { readFileSync, writeFileSync } from 'node:fs';
 
 function replace(file, pattern, value) {
@@ -73,30 +71,24 @@ fi
 pnpm install --lockfile-only
 pnpm install --frozen-lockfile
 pnpm run setup
-if [ "$1" = web ]; then
-  if [ "${RUNNER_OS:-}" = Linux ]; then
-    pnpm --filter @acme/web exec playwright install --with-deps chromium --only-shell
-  else
-    pnpm --filter @acme/web exec playwright install chromium --only-shell
-  fi
+pnpm dev --dry=json > dev-plan.txt
+for app in "$client" server; do
+  grep -F "\"taskId\": \"@acme/$app#dev\"" dev-plan.txt
+done
+
+if [ "$client" = web ]; then
+  set -- chromium --only-shell
+  if [ "${RUNNER_OS:-}" = Linux ]; then set -- --with-deps "$@"; fi
+  pnpm --filter @acme/web exec playwright install "$@"
 fi
 pnpm format
 pnpm check
 
-if [ "$1" = mobile ]; then
+if [ "$client" = mobile ]; then
   for platform in ios android; do
     echo "Checking $platform export"
     test -s apps/mobile/dist/_expo/static/js/"$platform"/entry-*.hbc
   done
-  node --env-file=apps/server/.env apps/server/dist/index.js &
-  server=$!
-  EXPO_PUBLIC_API_URL=$(node --env-file=apps/mobile/.env -p 'process.env.EXPO_PUBLIC_API_URL')
-  export EXPO_PUBLIC_API_URL
-  curl --retry 10 --retry-delay 1 --retry-connrefused --max-time 5 \
-    -fsS -o /dev/null "$EXPO_PUBLIC_API_URL/health/ready"
-  # jest-expo stubs Expo's native fetch module. Keep Node's real fetch for this test.
-  EXPO_PUBLIC_USE_RN_FETCH=1 pnpm --filter @acme/mobile test --testMatch '**/status.integration.test.tsx'
-  kill -0 "$server"
 fi
 
 pnpm test:deployment

@@ -28,6 +28,11 @@ accounts and follow verification links from Mailpit through the web proxy.
 Turbo never reuses browser or integration test results.
 Use `TURBO_FORCE=true pnpm check` to bypass cache reads for all tasks.
 
+The mobile integration suite starts the compiled API on a temporary
+loopback port. It runs the home screen in the iOS and Android Jest
+environments with Node's real HTTP transport. Run it separately with
+`pnpm exec turbo run test:integration --filter=@acme/mobile` after setup.
+
 See the [root commands](../README.md#workspace-commands) to run one check or
 apply formatting and lint fixes. No hooks or hosted accounts are required.
 
