@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Route } from '@playwright/test';
 
 import { verifiedAccount } from './account';
 
@@ -101,6 +101,55 @@ test('session management reports outages and detects a revoked local session', a
   await revoke.click();
   await page.getByRole('button', { name: 'Revoke', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
+});
+
+test('a late device-list 401 cannot sign out the next account', async ({
+  page,
+  request,
+}) => {
+  const alice = await verifiedAccount(request);
+  const bob = await verifiedAccount(request);
+  const signIn = '/api/auth/sign-in/email';
+  await page.request.post(signIn, { data: alice });
+  let hold!: (route: Route) => void;
+  const list = new Promise<Route>((resolve) => {
+    hold = resolve;
+  });
+  await page.route('**/api/auth/list-sessions', hold, { times: 1 });
+  await page.goto('/sessions');
+  const pending = await list;
+  const origin = new URL(page.url()).origin;
+  // Revoke Alice in a separate request context so her 401 includes the real
+  // cookie deletion headers, but only deliver them after Bob takes over.
+  const cookie = (await pending.request().allHeaders()).cookie!;
+  const logout = await request.post('/api/auth/sign-out', {
+    headers: { origin, cookie },
+    data: {},
+  });
+  expect(logout.ok()).toBe(true);
+  const expired = await request.get('/api/auth/list-sessions', {
+    headers: { cookie },
+  });
+  expect(expired.status()).toBe(401);
+
+  await page.request.post(signIn, {
+    data: bob,
+    headers: {
+      'user-agent': 'Bob browser',
+      origin,
+    },
+  });
+  await page.evaluate(() =>
+    document.dispatchEvent(new Event('visibilitychange')),
+  );
+  const device = page.getByText('Bob browser');
+  await expect(device).toBeVisible();
+
+  await pending.fulfill({ response: expired });
+  const response = await pending.request().response();
+  await response?.finished();
+  await page.getByRole('link', { name: 'Back to home' }).click();
+  await expect(page.getByText(bob.email)).toBeVisible();
 });
 
 test('an older session prompts the user to sign in again', async ({

@@ -6,9 +6,17 @@ import {
 } from '@tanstack/react-query';
 import { createTRPCClient, httpLink } from '@trpc/client';
 import { createTRPCContext } from '@trpc/tanstack-react-query';
-import { type ReactNode, useLayoutEffect, useState } from 'react';
+import {
+  createContext,
+  type ReactNode,
+  useLayoutEffect,
+  useState,
+} from 'react';
 
 export const { TRPCProvider, useTRPC } = createTRPCContext<AppRouter>();
+export const SessionFetchOptions = createContext<
+  ReturnType<typeof createClients>['authOptions'] | undefined
+>(undefined);
 
 export function endSession(
   client: QueryClient,
@@ -40,7 +48,13 @@ function Status() {
 
 function createClients(sessionId?: string) {
   const queryClient = new QueryClient();
-  let active = false;
+  let requests = new AbortController();
+  function unauthorized(source: 'trpc' | 'auth') {
+    if (requests.signal.aborted || !sessionId) return;
+    if (source === 'auth') return endSession(queryClient, 'expired');
+    queryClient.clear();
+    window.location.reload();
+  }
   const trpcClient = createTRPCClient<AppRouter>({
     links: [
       httpLink({
@@ -51,24 +65,29 @@ function createClients(sessionId?: string) {
             ...init,
             signal: init?.signal ?? null,
           });
-          if (active && sessionId && response.status === 401) {
-            queryClient.clear();
-            window.location.reload();
-          }
+          if (response.status === 401) unauthorized('trpc');
           return response;
         },
       }),
     ],
   });
-  // Responses from a discarded session must not reload the new screen.
+  const authOptions = {
+    get signal() {
+      return requests.signal;
+    },
+    onError({ response }: { response: Response }) {
+      if (response.status === 401) unauthorized('auth');
+    },
+  };
   function mount() {
-    active = true;
+    if (requests.signal.aborted) requests = new AbortController();
     return () => {
-      active = false;
+      // A stale Better Auth 401 can clear the new cookie before onError runs.
+      requests.abort();
       queryClient.clear();
     };
   }
-  return { queryClient, trpcClient, mount };
+  return { queryClient, trpcClient, mount, authOptions };
 }
 
 export function DataProvider({
@@ -78,14 +97,16 @@ export function DataProvider({
   children: ReactNode;
   sessionId?: string;
 }) {
-  const [{ queryClient, trpcClient, mount }] = useState(() =>
+  const [{ queryClient, trpcClient, mount, authOptions }] = useState(() =>
     createClients(sessionId),
   );
   useLayoutEffect(mount, [mount]);
   return (
     <QueryClientProvider client={queryClient}>
       <TRPCProvider trpcClient={trpcClient} queryClient={queryClient}>
-        {children}
+        <SessionFetchOptions value={authOptions}>
+          {children}
+        </SessionFetchOptions>
       </TRPCProvider>
     </QueryClientProvider>
   );

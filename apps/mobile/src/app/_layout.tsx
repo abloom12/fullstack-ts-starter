@@ -1,33 +1,42 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import {
+  QueryClient,
+  QueryClientProvider,
+  useQueryClient,
+} from '@tanstack/react-query';
 import { Stack, DarkTheme, DefaultTheme, ThemeProvider } from 'expo-router';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Button, useColorScheme } from 'react-native';
 
 import { Alert, Screen } from '../form';
-import { useMobileSession, endSession } from '../session';
+import {
+  confirmedSessionId,
+  endSessionIfCurrent,
+  useMobileSession,
+} from '../session';
 import { createClient, TRPCProvider } from '../trpc';
 
 export default function Layout() {
   const [queryClient] = useState(() => new QueryClient());
-  const [trpcClient] = useState(() =>
-    createClient(() => endSession(queryClient)),
-  );
 
   return (
     <QueryClientProvider client={queryClient}>
-      <TRPCProvider trpcClient={trpcClient} queryClient={queryClient}>
-        <ThemeProvider
-          value={useColorScheme() === 'dark' ? DarkTheme : DefaultTheme}
-        >
-          <Routes />
-        </ThemeProvider>
-      </TRPCProvider>
+      <ThemeProvider
+        value={useColorScheme() === 'dark' ? DarkTheme : DefaultTheme}
+      >
+        <Routes />
+      </ThemeProvider>
     </QueryClientProvider>
   );
 }
 
 function Routes() {
+  const queryClient = useQueryClient();
   const session = useMobileSession();
+  const sessionId = confirmedSessionId(session.data);
+  const trpcClient = useMemo(
+    () => createClient(() => endSessionIfCurrent(queryClient, sessionId)),
+    [queryClient, sessionId],
+  );
   if (session.isPending) return <Screen title="Checking session…" />;
   if (session.isError)
     return (
@@ -38,18 +47,19 @@ function Routes() {
         <Button title="Retry" onPress={() => void session.refetch()} />
       </Screen>
     );
-  const active = session.data === 'unconfirmed' ? null : session.data;
   return (
-    <Stack key={active?.id} screenOptions={{ title: 'Fullstack Starter' }}>
-      <Stack.Protected guard={!active}>
-        <Stack.Screen name="index" />
-        <Stack.Screen name="register" />
-      </Stack.Protected>
-      <Stack.Protected guard={!!active}>
-        <Stack.Screen name="home" />
-        <Stack.Screen name="profile" />
-        <Stack.Screen name="sessions" />
-      </Stack.Protected>
-    </Stack>
+    <TRPCProvider trpcClient={trpcClient} queryClient={queryClient}>
+      <Stack key={sessionId} screenOptions={{ title: 'Fullstack Starter' }}>
+        <Stack.Protected guard={!sessionId}>
+          <Stack.Screen name="index" />
+          <Stack.Screen name="register" />
+        </Stack.Protected>
+        <Stack.Protected guard={!!sessionId}>
+          <Stack.Screen name="home" />
+          <Stack.Screen name="profile" />
+          <Stack.Screen name="sessions" />
+        </Stack.Protected>
+      </Stack>
+    </TRPCProvider>
   );
 }

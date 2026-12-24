@@ -4,13 +4,18 @@ import { Button, StyleSheet, Text, View } from 'react-native';
 
 import { auth } from '../auth';
 import { Alert, Screen, Status } from '../form';
-import { sessionOptions, endSession } from '../session';
+import {
+  confirmedSessionId,
+  endSessionIfCurrent,
+  sessionOptions,
+} from '../session';
 
 export default function Sessions() {
   const { colors } = useTheme();
   const client = useQueryClient();
-  const session = client.getQueryData(sessionOptions.queryKey);
-  const current = session && session !== 'unconfirmed' && session.id;
+  const current = confirmedSessionId(
+    client.getQueryData(sessionOptions.queryKey),
+  );
   const sessions = useQuery({
     queryKey: ['sessions', current],
     enabled: !!current,
@@ -18,7 +23,7 @@ export default function Sessions() {
     gcTime: 0,
     queryFn: async () => {
       const { data, error } = await auth.listSessions();
-      if (error?.status === 401) endSession(client);
+      if (error?.status === 401) endSessionIfCurrent(client, current);
       if (error) throw error;
       return data;
     },
@@ -27,7 +32,7 @@ export default function Sessions() {
     gcTime: 0,
     mutationFn: async (token: string) => {
       const { data, error } = await auth.revokeSession({ token });
-      if (error?.status === 401) endSession(client);
+      if (error?.status === 401) endSessionIfCurrent(client, current);
       if (error || !data.status) throw new Error('Revocation failed');
     },
     onSuccess: () => sessions.refetch(),
