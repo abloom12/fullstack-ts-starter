@@ -6,9 +6,17 @@ import {
 } from '@tanstack/react-query';
 import { createTRPCClient, httpLink } from '@trpc/client';
 import { createTRPCContext } from '@trpc/tanstack-react-query';
-import { type ReactNode, useLayoutEffect, useState } from 'react';
+import {
+  createContext,
+  type ReactNode,
+  useLayoutEffect,
+  useState,
+} from 'react';
 
 export const { TRPCProvider, useTRPC } = createTRPCContext<AppRouter>();
+export const SessionExpired = createContext<(() => void) | undefined>(
+  undefined,
+);
 
 export function endSession(
   client: QueryClient,
@@ -41,6 +49,12 @@ function Status() {
 function createClients(sessionId?: string) {
   const queryClient = new QueryClient();
   let active = false;
+  function unauthorized(source: 'trpc' | 'auth') {
+    if (!active || !sessionId) return;
+    if (source === 'auth') return endSession(queryClient, 'expired');
+    queryClient.clear();
+    window.location.reload();
+  }
   const trpcClient = createTRPCClient<AppRouter>({
     links: [
       httpLink({
@@ -51,16 +65,13 @@ function createClients(sessionId?: string) {
             ...init,
             signal: init?.signal ?? null,
           });
-          if (active && sessionId && response.status === 401) {
-            queryClient.clear();
-            window.location.reload();
-          }
+          if (response.status === 401) unauthorized('trpc');
           return response;
         },
       }),
     ],
   });
-  // Responses from a discarded session must not reload the new screen.
+  // Responses from a discarded session must not navigate the new screen.
   function mount() {
     active = true;
     return () => {
@@ -68,7 +79,7 @@ function createClients(sessionId?: string) {
       queryClient.clear();
     };
   }
-  return { queryClient, trpcClient, mount };
+  return { queryClient, trpcClient, mount, expire: () => unauthorized('auth') };
 }
 
 export function DataProvider({
@@ -78,14 +89,14 @@ export function DataProvider({
   children: ReactNode;
   sessionId?: string;
 }) {
-  const [{ queryClient, trpcClient, mount }] = useState(() =>
+  const [{ queryClient, trpcClient, mount, expire }] = useState(() =>
     createClients(sessionId),
   );
   useLayoutEffect(mount, [mount]);
   return (
     <QueryClientProvider client={queryClient}>
       <TRPCProvider trpcClient={trpcClient} queryClient={queryClient}>
-        {children}
+        <SessionExpired value={expire}>{children}</SessionExpired>
       </TRPCProvider>
     </QueryClientProvider>
   );

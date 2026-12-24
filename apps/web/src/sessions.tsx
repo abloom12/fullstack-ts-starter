@@ -1,11 +1,12 @@
 import * as AlertDialog from '@radix-ui/react-alert-dialog';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery } from '@tanstack/react-query';
+import { use } from 'react';
 
-import { endSession } from './app';
+import { SessionExpired } from './app';
 import { auth } from './auth';
 
 export function Sessions() {
-  const client = useQueryClient();
+  const expire = use(SessionExpired);
   const current = auth.useSession().data?.session.id;
   const sessions = useQuery({
     queryKey: ['sessions', current],
@@ -14,7 +15,7 @@ export function Sessions() {
     gcTime: 0,
     queryFn: async () => {
       const { data, error } = await auth.listSessions();
-      if (error?.status === 401) endSession(client, 'expired');
+      if (error?.status === 401) expire?.();
       if (error) throw error;
       return data;
     },
@@ -23,7 +24,7 @@ export function Sessions() {
     gcTime: 0,
     mutationFn: async (token: string) => {
       const { data, error } = await auth.revokeSession({ token });
-      if (error?.status === 401) endSession(client, 'expired');
+      if (error?.status === 401) expire?.();
       if (error || !data.status) throw new Error('Revocation failed');
     },
     onSuccess: () => sessions.refetch(),

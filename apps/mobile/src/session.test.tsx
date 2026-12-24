@@ -276,6 +276,77 @@ test('a session change on resume discards the previous profile and draft', async
   expect(screen.queryByText(user.email)).toBeNull();
 });
 
+test.each([
+  { request: 'profile', button: /^Edit profile$/i, visible: 'sam@example.com' },
+  {
+    request: 'device-list',
+    button: /^Manage sessions$/i,
+    visible: 'Sam’s phone',
+  },
+])(
+  'a late $request 401 cannot sign out the next account',
+  async ({ request, button, visible }) => {
+    jest.useFakeTimers();
+    try {
+      const subscribe = jest.spyOn(AppState, 'addEventListener');
+      subscribe.mockClear();
+      await signIn();
+      const pending = Promise.withResolvers<Response>();
+      fetch.mockImplementationOnce(() => pending.promise);
+      await press(button);
+      expect(
+        await screen.findByText(/Loading (profile|sessions)…/),
+      ).toBeVisible();
+
+      const next = { id: '2', name: 'Sam', email: 'sam@example.com' };
+      fetch.mockImplementation(async (...args) => {
+        const path = new URL(new Request(...args).url).pathname;
+        if (path === '/api/auth/get-session')
+          return Response.json({
+            user: next,
+            session: { id: '2', expiresAt: new Date(Date.now() + 60000) },
+          });
+        if (path === '/api/auth/list-sessions')
+          return Response.json([
+            { ...current, id: '2', userAgent: 'Sam’s phone' },
+          ]);
+        if (path === '/api/trpc/viewer' || path === '/api/trpc/profile.get')
+          return Response.json({ result: { data: next } });
+        throw new Error('Unexpected request');
+      });
+      await act(() => {
+        for (const [type, listener] of subscribe.mock.calls)
+          if (type === 'change') listener('active');
+      });
+      expect(await screen.findByText(visible)).toBeVisible();
+
+      await act(async () => {
+        pending.resolve(
+          Response.json(
+            request === 'device-list'
+              ? { code: 'UNAUTHORIZED', message: 'Unauthorized' }
+              : {
+                  error: {
+                    message: 'UNAUTHORIZED',
+                    code: -32001,
+                    data: { code: 'UNAUTHORIZED', httpStatus: 401 },
+                  },
+                },
+            { status: 401 },
+          ),
+        );
+        // Flush the session change notification before checking the screen.
+        await jest.advanceTimersByTimeAsync(0);
+      });
+      expect(screen.getByText(visible)).toBeVisible();
+      expect(screen.queryByText(user.email)).toBeNull();
+    } finally {
+      await screen.unmount();
+      jest.useRealTimers();
+    }
+  },
+);
+
 test('expiry removes cached account details before a new sign-in', async () => {
   jest.useFakeTimers();
   try {

@@ -27,6 +27,15 @@ export const sessionOptions = queryOptions({
   },
 });
 
+export function endSessionIfCurrent(
+  client: QueryClient,
+  sessionId: string | undefined,
+) {
+  const current = client.getQueryData(sessionOptions.queryKey);
+  if (current && current !== 'unconfirmed' && current.id === sessionId)
+    endSession(client);
+}
+
 export function endSession(
   client: QueryClient,
   reason: 'unconfirmed' | null = null,
