@@ -4,13 +4,18 @@ import { Button, StyleSheet, Text, View } from 'react-native';
 
 import { auth } from '../auth';
 import { Alert, Screen, Status } from '../form';
-import { sessionOptions, endSessionIfCurrent } from '../session';
+import {
+  confirmedSessionId,
+  endSessionIfCurrent,
+  sessionOptions,
+} from '../session';
 
 export default function Sessions() {
   const { colors } = useTheme();
   const client = useQueryClient();
-  const session = client.getQueryData(sessionOptions.queryKey);
-  const current = session === 'unconfirmed' ? undefined : session?.id;
+  const current = confirmedSessionId(
+    client.getQueryData(sessionOptions.queryKey),
+  );
   const sessions = useQuery({
     queryKey: ['sessions', current],
     enabled: !!current,

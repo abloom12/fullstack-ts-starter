@@ -14,9 +14,9 @@ import {
 } from 'react';
 
 export const { TRPCProvider, useTRPC } = createTRPCContext<AppRouter>();
-export const SessionExpired = createContext<(() => void) | undefined>(
-  undefined,
-);
+export const SessionFetchOptions = createContext<
+  ReturnType<typeof createClients>['authOptions'] | undefined
+>(undefined);
 
 export function endSession(
   client: QueryClient,
@@ -48,9 +48,9 @@ function Status() {
 
 function createClients(sessionId?: string) {
   const queryClient = new QueryClient();
-  let active = false;
+  let requests = new AbortController();
   function unauthorized(source: 'trpc' | 'auth') {
-    if (!active || !sessionId) return;
+    if (requests.signal.aborted || !sessionId) return;
     if (source === 'auth') return endSession(queryClient, 'expired');
     queryClient.clear();
     window.location.reload();
@@ -71,15 +71,23 @@ function createClients(sessionId?: string) {
       }),
     ],
   });
-  // Responses from a discarded session must not navigate the new screen.
+  const authOptions = {
+    get signal() {
+      return requests.signal;
+    },
+    onError({ response }: { response: Response }) {
+      if (response.status === 401) unauthorized('auth');
+    },
+  };
   function mount() {
-    active = true;
+    if (requests.signal.aborted) requests = new AbortController();
     return () => {
-      active = false;
+      // A stale Better Auth 401 can clear the new cookie before onError runs.
+      requests.abort();
       queryClient.clear();
     };
   }
-  return { queryClient, trpcClient, mount, expire: () => unauthorized('auth') };
+  return { queryClient, trpcClient, mount, authOptions };
 }
 
 export function DataProvider({
@@ -89,14 +97,16 @@ export function DataProvider({
   children: ReactNode;
   sessionId?: string;
 }) {
-  const [{ queryClient, trpcClient, mount, expire }] = useState(() =>
+  const [{ queryClient, trpcClient, mount, authOptions }] = useState(() =>
     createClients(sessionId),
   );
   useLayoutEffect(mount, [mount]);
   return (
     <QueryClientProvider client={queryClient}>
       <TRPCProvider trpcClient={trpcClient} queryClient={queryClient}>
-        <SessionExpired value={expire}>{children}</SessionExpired>
+        <SessionFetchOptions value={authOptions}>
+          {children}
+        </SessionFetchOptions>
       </TRPCProvider>
     </QueryClientProvider>
   );

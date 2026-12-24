@@ -118,12 +118,25 @@ test('a late device-list 401 cannot sign out the next account', async ({
   await page.route('**/api/auth/list-sessions', hold, { times: 1 });
   await page.goto('/sessions');
   const pending = await list;
+  const origin = new URL(page.url()).origin;
+  // Revoke Alice in a separate request context so her 401 includes the real
+  // cookie deletion headers, but only deliver them after Bob takes over.
+  const cookie = (await pending.request().allHeaders()).cookie!;
+  const logout = await request.post('/api/auth/sign-out', {
+    headers: { origin, cookie },
+    data: {},
+  });
+  expect(logout.ok()).toBe(true);
+  const expired = await request.get('/api/auth/list-sessions', {
+    headers: { cookie },
+  });
+  expect(expired.status()).toBe(401);
 
   await page.request.post(signIn, {
     data: bob,
     headers: {
       'user-agent': 'Bob browser',
-      origin: new URL(page.url()).origin,
+      origin,
     },
   });
   await page.evaluate(() =>
@@ -132,7 +145,7 @@ test('a late device-list 401 cannot sign out the next account', async ({
   const device = page.getByText('Bob browser');
   await expect(device).toBeVisible();
 
-  await pending.fulfill({ status: 401, json: {} });
+  await pending.fulfill({ response: expired });
   const response = await pending.request().response();
   await response?.finished();
   await page.getByRole('link', { name: 'Back to home' }).click();

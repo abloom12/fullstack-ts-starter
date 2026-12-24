@@ -168,6 +168,14 @@ test('when offline, sign-out hides private data and warns that server revocation
   expect(screen.getByLabelText('Password')).toBeVisible();
 });
 
+const unauthorized = {
+  error: {
+    message: 'UNAUTHORIZED',
+    code: -32001,
+    data: { code: 'UNAUTHORIZED', httpStatus: 401 },
+  },
+};
+
 test('a protected API rejection returns the user to sign-in', async () => {
   await signIn();
   await screen.unmount();
@@ -178,18 +186,7 @@ test('a protected API rejection returns the user to sign-in', async () => {
         session: { id: '1', expiresAt: new Date(Date.now() + 60000) },
       }),
     )
-    .mockResolvedValueOnce(
-      Response.json(
-        {
-          error: {
-            message: 'UNAUTHORIZED',
-            code: -32001,
-            data: { code: 'UNAUTHORIZED', httpStatus: 401 },
-          },
-        },
-        { status: 401 },
-      ),
-    );
+    .mockResolvedValueOnce(Response.json(unauthorized, { status: 401 }));
   await renderRouter('./src/app');
   expect(await screen.findByLabelText('Password')).toBeVisible();
   expect(screen.queryByText(user.email)).toBeNull();
@@ -246,32 +243,46 @@ test('profile validates edits, retries an offline save and displays the saved na
   await waitFor(() => expect(screen.queryByText('Profile saved.')).toBeNull());
 });
 
-test('a session change on resume discards the previous profile and draft', async () => {
-  const subscribe = jest.spyOn(AppState, 'addEventListener');
-  subscribe.mockClear();
+async function signInBeforeAccountSwitch() {
+  const subscribe = jest.spyOn(AppState, 'addEventListener').mockClear();
   await signIn();
+  return async function resumeAsSam() {
+    const next = { id: '2', name: 'Sam', email: 'sam@example.com' };
+    fetch.mockImplementation(async (...args) => {
+      const path = new URL(new Request(...args).url).pathname;
+      if (path === '/api/auth/get-session')
+        return Response.json({
+          user: next,
+          session: { id: '2', expiresAt: new Date(Date.now() + 60000) },
+        });
+      if (path === '/api/auth/list-sessions')
+        return Response.json([
+          { ...current, id: '2', userAgent: 'Sam’s phone' },
+        ]);
+      if (path === '/api/trpc/profile.get')
+        return Response.json({
+          result: { data: { name: next.name, email: next.email } },
+        });
+      if (path === '/api/trpc/viewer')
+        return Response.json({ result: { data: next } });
+      throw new Error('Unexpected request');
+    });
+    await act(() => {
+      for (const [type, listener] of subscribe.mock.calls)
+        if (type === 'change') listener('active');
+    });
+  };
+}
+
+test('a session change on resume discards the previous profile and draft', async () => {
+  const resumeAsSam = await signInBeforeAccountSwitch();
   await press(/^Edit profile$/i);
   await fireEvent.changeText(
     await screen.findByLabelText('Name'),
     'Private draft',
   );
-  const next = { id: '2', name: 'Sam', email: 'sam@example.com' };
-  fetch.mockImplementation(async (...args) => {
-    const path = new URL(new Request(...args).url).pathname;
-    if (path === '/api/auth/get-session')
-      return Response.json({
-        user: next,
-        session: { id: '2', expiresAt: new Date(Date.now() + 60000) },
-      });
-    if (path === '/api/trpc/viewer' || path === '/api/trpc/profile.get')
-      return Response.json({ result: { data: next } });
-    throw new Error('Unexpected request');
-  });
-  await act(() => {
-    for (const [type, listener] of subscribe.mock.calls)
-      if (type === 'change') listener('active');
-  });
-  expect(await screen.findByText(next.email)).toBeVisible();
+  await resumeAsSam();
+  expect(await screen.findByText('sam@example.com')).toBeVisible();
   expect(screen.queryByDisplayValue('Private draft')).toBeNull();
   expect(screen.queryByText(user.email)).toBeNull();
 });
@@ -288,9 +299,7 @@ test.each([
   async ({ request, button, visible }) => {
     jest.useFakeTimers();
     try {
-      const subscribe = jest.spyOn(AppState, 'addEventListener');
-      subscribe.mockClear();
-      await signIn();
+      const resumeAsSam = await signInBeforeAccountSwitch();
       const pending = Promise.withResolvers<Response>();
       fetch.mockImplementationOnce(() => pending.promise);
       await press(button);
@@ -298,26 +307,7 @@ test.each([
         await screen.findByText(/Loading (profile|sessions)…/),
       ).toBeVisible();
 
-      const next = { id: '2', name: 'Sam', email: 'sam@example.com' };
-      fetch.mockImplementation(async (...args) => {
-        const path = new URL(new Request(...args).url).pathname;
-        if (path === '/api/auth/get-session')
-          return Response.json({
-            user: next,
-            session: { id: '2', expiresAt: new Date(Date.now() + 60000) },
-          });
-        if (path === '/api/auth/list-sessions')
-          return Response.json([
-            { ...current, id: '2', userAgent: 'Sam’s phone' },
-          ]);
-        if (path === '/api/trpc/viewer' || path === '/api/trpc/profile.get')
-          return Response.json({ result: { data: next } });
-        throw new Error('Unexpected request');
-      });
-      await act(() => {
-        for (const [type, listener] of subscribe.mock.calls)
-          if (type === 'change') listener('active');
-      });
+      await resumeAsSam();
       expect(await screen.findByText(visible)).toBeVisible();
 
       await act(async () => {
@@ -325,13 +315,7 @@ test.each([
           Response.json(
             request === 'device-list'
               ? { code: 'UNAUTHORIZED', message: 'Unauthorized' }
-              : {
-                  error: {
-                    message: 'UNAUTHORIZED',
-                    code: -32001,
-                    data: { code: 'UNAUTHORIZED', httpStatus: 401 },
-                  },
-                },
+              : unauthorized,
             { status: 401 },
           ),
         );

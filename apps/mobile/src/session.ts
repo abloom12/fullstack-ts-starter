@@ -11,6 +11,10 @@ import { auth } from './auth';
 
 type Session = { id: string; expiresAt: Date } | null | 'unconfirmed';
 
+export function confirmedSessionId(session: Session | undefined) {
+  return session === 'unconfirmed' ? undefined : session?.id;
+}
+
 export const sessionOptions = queryOptions({
   queryKey: ['session'],
   retry: false,
@@ -32,7 +36,7 @@ export function endSessionIfCurrent(
   sessionId: string | undefined,
 ) {
   const current = client.getQueryData(sessionOptions.queryKey);
-  if (current && current !== 'unconfirmed' && current.id === sessionId)
+  if (sessionId && confirmedSessionId(current) === sessionId)
     endSession(client);
 }
 

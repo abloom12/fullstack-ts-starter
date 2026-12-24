@@ -8,7 +8,11 @@ import { useMemo, useState } from 'react';
 import { Button, useColorScheme } from 'react-native';
 
 import { Alert, Screen } from '../form';
-import { useMobileSession, endSessionIfCurrent } from '../session';
+import {
+  confirmedSessionId,
+  endSessionIfCurrent,
+  useMobileSession,
+} from '../session';
 import { createClient, TRPCProvider } from '../trpc';
 
 export default function Layout() {
@@ -28,8 +32,7 @@ export default function Layout() {
 function Routes() {
   const queryClient = useQueryClient();
   const session = useMobileSession();
-  const sessionId =
-    session.data === 'unconfirmed' ? undefined : session.data?.id;
+  const sessionId = confirmedSessionId(session.data);
   const trpcClient = useMemo(
     () => createClient(() => endSessionIfCurrent(queryClient, sessionId)),
     [queryClient, sessionId],
